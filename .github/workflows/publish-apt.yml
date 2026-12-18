@@ -5,8 +5,11 @@ on:
     branches: [main]
     paths:
       - "site/**"
+      - ".github/workflows/publish-apt.yml"
   release:
     types: [published]
+  schedule:
+    - cron: "23 */6 * * *"
   repository_dispatch:
     types: [openwrt-feed-release]
   workflow_dispatch:
@@ -90,14 +93,17 @@ jobs:
             done
           done < <(jq -r '.projects[].id' packages.json)
 
-      - name: Import signed OpenWrt 25.12 APK feed release
-        if: github.event_name == 'repository_dispatch' && github.event.action == 'openwrt-feed-release'
+      - name: Import latest signed OpenWrt 25.12 APK feed release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="$(jq -r '.client_payload.tag // empty' "$GITHUB_EVENT_PATH")"
-          test -n "$tag"
+          tag="$(gh api repos/mgl-cloud/openwrt-app/releases --paginate \
+            --jq '[.[] | select(.draft == false and .prerelease == false and (.tag_name | startswith("luci-theme-v")))] | sort_by(.published_at) | last | .tag_name')"
+          if [ -z "$tag" ] || [ "$tag" = "null" ]; then
+            echo "No signed LuCI theme release exists yet; no OpenWrt feed will be published."
+            exit 0
+          fi
           mkdir -p "$RUNNER_TEMP/openwrt-feed"
           gh release download "$tag" --repo mgl-cloud/openwrt-app \
             --pattern 'openwrt-feed-25.12-*.tar.gz' \
@@ -108,6 +114,7 @@ jobs:
           arch="${arch%.tar.gz}"
           case "$arch" in aarch64_cortex-a53) ;; *) echo "Unsupported OpenWrt feed architecture: $arch" >&2; exit 1 ;; esac
           destination="_site/openwrt/25.12/$arch"
+          rm -rf "$destination"
           mkdir -p "$destination"
           tar -xzf "$archive" -C "$destination"
           test -s "$destination/base/packages.adb"
