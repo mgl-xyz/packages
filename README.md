@@ -138,3 +138,37 @@ The project catalog is maintained in packages.json. To add a project:
 4. Trigger the Publish signed mGL APT repository workflow after publishing a release.
 
 The publisher discovers releases from the catalog and does not need project-specific changes.
+
+## OpenWrt 25.12 APK feed
+
+The OpenWrt feed is published only for signed releases of the mGL LuCI theme. It is hosted alongside the APT repository and does not replace the router's official OpenWrt feeds.
+
+For supported MediaTek Filogic devices using the `aarch64_cortex-a53` APK architecture:
+
+~~~sh
+set -e
+ARCH="$(apk --print-arch)"
+[ "$ARCH" = "aarch64_cortex-a53" ] || {
+  echo "Unsupported mGL OpenWrt feed architecture: $ARCH" >&2
+  exit 1
+}
+
+KEY_URL="https://mirrors.mgl.xyz/openwrt/25.12/$ARCH/base/openwrt-app-apk-public-key.pem"
+FEED_URL="https://mirrors.mgl.xyz/openwrt/25.12/$ARCH/base/packages.adb"
+
+mkdir -p /etc/apk/keys /etc/apk/repositories.d
+wget -O /etc/apk/keys/openwrt-app-apk-public-key.pem "$KEY_URL"
+echo "$FEED_URL" > /etc/apk/repositories.d/mgl-openwrt-app.list
+
+apk update
+apk add luci-theme-openwrt-app
+~~~
+
+To update the theme later:
+
+~~~sh
+apk update
+apk upgrade luci-theme-openwrt-app
+~~~
+
+The public key is installed before adding the feed, so APK can verify the signed index and package signatures. If the feed URL is not yet available, the project has not published a signed OpenWrt release; do not bypass verification with `--allow-untrusted`.
