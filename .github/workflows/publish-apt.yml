@@ -8,8 +8,6 @@ on:
       - ".github/workflows/publish-apt.yml"
   release:
     types: [published]
-  schedule:
-    - cron: "23 */6 * * *"
   repository_dispatch:
     types: [openwrt-feed-release]
   workflow_dispatch:
