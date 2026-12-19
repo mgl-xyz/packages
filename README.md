@@ -1,19 +1,20 @@
 # mGL Packages
 
-**mGL Packages** is an independently maintained APT repository for selected open-source software on supported Ubuntu releases.
+**mGL Packages** is an independently maintained package repository for selected open-source software on supported Ubuntu and OpenWrt releases.
 
 **Repository website and installation guide:** https://mirrors.mgl.xyz/
 
 **APT endpoint:** https://mirrors.mgl.xyz/
 
-The purpose is to make selected upstream software easier to install and maintain on Ubuntu: mGL tracks upstream source releases, builds Debian packages for supported Ubuntu versions and CPU architectures, tests installation and upgrades, then publishes signed APT metadata. Users install and update supported software through the standard `apt` workflow instead of downloading and managing package files manually.
+The purpose is to make selected upstream software easier to install and maintain: mGL builds and publishes Debian packages with signed APT metadata for supported Ubuntu releases, and republishes signed APK feeds for selected OpenWrt packages. Users install and update software through the package manager native to their system.
 
-This is **not** an Ubuntu/Debian mirror, does not replace the official Ubuntu repositories, and does not rebuild or host the entire Ubuntu archive. It is a curated third-party repository for the projects listed below. The repository currently packages Cockpit and is designed to add other projects (for example, NUT) without changing the APT client configuration.
+This is **not** a full Ubuntu, Debian, or OpenWrt mirror and does not replace official distribution feeds. It is a curated third-party repository for the projects listed below. Ubuntu packages are built and indexed by mGL; the OpenWrt LuCI theme feed is built and signed by its upstream project, then republished by mGL.
 
 ## Supported platforms
 
 - Ubuntu 24.04 LTS (Noble), amd64 and arm64
 - Ubuntu 26.04 LTS (Resolute), amd64 and arm64
+- OpenWrt 25.12+, APK v3, architecture-independent (`noarch`) LuCI theme package
 
 The installation instructions detect the Ubuntu codename and architecture automatically. Both amd64 and arm64 are supported for each listed suite.
 
@@ -22,6 +23,7 @@ The installation instructions detect the Ubuntu codename and architecture automa
 | Project | Upstream source | Build policy |
 |---|---|---|
 | Cockpit | https://github.com/cockpit-project/cockpit | Independent source checks, build, install/upgrade tests and release history |
+| OpenWrt App LuCI theme (`luci-theme-openwrt-app`) | https://github.com/mgl-cloud/openwrt-app | Import and republish the upstream signed OpenWrt 25.12+ APK feed; no rebuild in mGL Packages |
 
 Additional projects such as NUT can be added without changing the APT client configuration. Each project gets its own build workflow and release namespace; the shared publisher aggregates all .deb artifacts into the Ubuntu suite indexes.
 
@@ -130,14 +132,14 @@ Confirm that the candidate versions come from `https://mirrors.mgl.xyz/`. APT ca
 
 ## Development
 
-The project catalog is maintained in packages.json. To add a project:
+The Ubuntu APT build-project catalog is maintained in packages.json. To add an APT-built project:
 
 1. Add its metadata to packages.json.
 2. Add independent Noble and Resolute build workflows, each using a native amd64/arm64 matrix (or only the suites it supports).
 3. Publish .deb files as GitHub Releases using tags of the form project-version-suite, for example nut-2.8.3-noble.
 4. Trigger the Publish signed mGL APT repository workflow after publishing a release.
 
-The publisher discovers releases from the catalog and does not need project-specific changes.
+The APT publisher discovers releases from the catalog and does not need project-specific changes. The OpenWrt feed is handled separately: it imports the latest signed `luci-theme-v*` release from `mgl-cloud/openwrt-app` when that project publishes a new feed.
 
 ## OpenWrt 25.12+ APK feed
 
