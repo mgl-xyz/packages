@@ -4,7 +4,8 @@ on:
   push:
     branches: [main]
     paths:
-      - "site/**"
+      - "packages.json"
+      - "mgl-archive-keyring.asc"
       - ".github/workflows/publish-apt.yml"
   release:
     types: [published]
@@ -90,8 +91,6 @@ jobs:
       - name: Generate Ubuntu suite and architecture indexes and Release metadata
         run: |
           set -euo pipefail
-          cp -a site/. _site/
-          cp CNAME _site/CNAME
           cp mgl-archive-keyring.asc _site/mgl-archive-keyring.asc
           cp mgl-archive-keyring.asc _site/cockpit-archive-keyring.asc
           architectures="$(jq -r '[.projects[].architectures[]] | unique | join(" ")' packages.json)"
