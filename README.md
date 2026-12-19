@@ -154,7 +154,7 @@ FEED_URL="$BASE_URL/packages.adb"
 
 mkdir -p /etc/apk/keys /etc/apk/repositories.d
 wget -O /etc/apk/keys/openwrt-app-apk-public-key.pem "$KEY_URL"
-printf '%s\\n' "$FEED_URL" > /etc/apk/repositories.d/mgl-openwrt-app.list
+echo "$FEED_URL" > /etc/apk/repositories.d/mgl-openwrt-app.list
 
 apk update
 apk add luci-theme-openwrt-app
