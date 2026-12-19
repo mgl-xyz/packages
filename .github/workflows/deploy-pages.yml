@@ -81,8 +81,8 @@ jobs:
           test -s _site/dists/noble/Release
           test -s _site/dists/resolute/Release
           if [ -d _site/openwrt ]; then
-            test -s _site/openwrt/25.12/noarch/base/packages.adb
-            test -s _site/openwrt/25.12/noarch/base/openwrt-app-apk-public-key.pem
+            test -s _site/openwrt/apk/noarch/base/packages.adb
+            test -s _site/openwrt/apk/noarch/base/openwrt-app-apk-public-key.pem
           fi
           du -sh _site
           total_bytes="$(du -sb _site | awk '{print $1}')"
