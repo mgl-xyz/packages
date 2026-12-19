@@ -6,7 +6,7 @@ on:
     paths:
       - ".github/workflows/sync-openwrt.yml"
   schedule:
-    - cron: "23 3 * * *"
+    - cron: "17 * * * *"
   repository_dispatch:
     types: [openwrt-feed-release]
   workflow_dispatch:
