@@ -88,9 +88,35 @@ jobs:
           actual_ipk_digest="sha256:$(sha256sum "$RUNNER_TEMP/upstream/$ipk_name" | awk '{print $1}')"
           test "$actual_ipk_digest" = "$ipk_digest"
           cp "$RUNNER_TEMP/upstream/$ipk_name" _site/openwrt/ipk/
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends opkg-utils
-          ( cd _site/openwrt/ipk && opkg-make-index . > Packages )
+          python3 - <<'PY'
+          import hashlib
+          import io
+          import pathlib
+          import subprocess
+          import tarfile
+
+          feed = pathlib.Path("_site/openwrt/ipk")
+          packages = []
+          for ipk in sorted(feed.glob("*.ipk")):
+              control_tar = subprocess.run(
+                  ["ar", "p", str(ipk), "control.tar.gz"],
+                  check=True, capture_output=True,
+              ).stdout
+              with tarfile.open(fileobj=io.BytesIO(control_tar), mode="r:gz") as archive:
+                  member = next(m for m in archive.getmembers() if pathlib.PurePosixPath(m.name).name == "control")
+                  control = archive.extractfile(member).read().decode("utf-8").rstrip()
+              data = ipk.read_bytes()
+              control += (
+                  f"\nFilename: {ipk.name}"
+                  f"\nSize: {len(data)}"
+                  f"\nMD5Sum: {hashlib.md5(data).hexdigest()}"
+                  f"\nSHA256sum: {hashlib.sha256(data).hexdigest()}\n"
+              )
+              packages.append(control)
+          if not packages:
+              raise SystemExit("No IPK packages found to index")
+          (feed / "Packages").write_text("\n\n".join(packages) + "\n", encoding="utf-8")
+          PY
           gzip -9n -c _site/openwrt/ipk/Packages > _site/openwrt/ipk/Packages.gz
 
           # Build the matching apk-tools v3 verifier (OpenWrt 25.12 uses 3.0.5).
