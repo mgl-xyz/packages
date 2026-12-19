@@ -4,7 +4,7 @@ on:
   workflow_run:
     workflows:
       - Publish signed mGL APT repository
-      - Sync OpenWrt APK feed
+      - Sync OpenWrt APK and IPK feeds
     types: [completed]
   push:
     branches: [main]
