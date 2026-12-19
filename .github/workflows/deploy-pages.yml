@@ -91,10 +91,16 @@ jobs:
           check_file _site/CNAME
           check_file _site/dists/noble/Release
           check_file _site/dists/resolute/Release
-          check_file _site/openwrt/apk/noarch/base/packages.adb
-          check_file _site/openwrt/apk/noarch/base/openwrt-app-apk-public-key.pem
-          find _site/openwrt/apk/noarch/base -maxdepth 1 -type f -name '*.apk' -print -quit | grep -q . || {
+          check_file _site/openwrt/apk/packages.adb
+          check_file _site/openwrt/apk/openwrt-app-apk-public-key.pem
+          find _site/openwrt/apk -maxdepth 1 -type f -name '*.apk' -print -quit | grep -q . || {
             echo "::error::OpenWrt APK feed contains no .apk package files." >&2
+            exit 1
+          }
+          check_file _site/openwrt/ipk/Packages
+          check_file _site/openwrt/ipk/Packages.gz
+          find _site/openwrt/ipk -maxdepth 1 -type f -name '*.ipk' -print -quit | grep -q . || {
+            echo "::error::OpenWrt IPK feed contains no .ipk package files." >&2
             exit 1
           }
 
