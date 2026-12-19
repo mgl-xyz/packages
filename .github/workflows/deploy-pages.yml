@@ -1,0 +1,88 @@
+name: Deploy mGL Packages site
+
+on:
+  workflow_run:
+    workflows:
+      - Publish signed mGL APT repository
+      - Sync OpenWrt APK feed
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: mgl-pages-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Assemble and deploy complete Pages site
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-26.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Download latest successful APT artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          run_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/publish-apt.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].id // empty')"
+          test -n "$run_id" || {
+            echo "No successful APT build artifact is available yet." >&2
+            exit 1
+          }
+          gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name apt-site --dir _site
+
+      - name: Download latest successful OpenWrt artifact when available
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          run_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/sync-openwrt.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].id // empty')"
+          if [ -z "$run_id" ]; then
+            echo "No successful OpenWrt sync exists yet; deploying APT site only."
+            exit 0
+          fi
+
+          if gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name openwrt-site --dir _site; then
+            echo "OpenWrt feed artifact merged into the site."
+          else
+            echo "No OpenWrt artifact found in the latest successful sync." >&2
+            exit 1
+          fi
+
+      - name: Validate assembled site
+        run: |
+          set -euo pipefail
+          test -s _site/index.html
+          test -s _site/CNAME
+          test -s _site/dists/noble/Release
+          test -s _site/dists/resolute/Release
+          if [ -d _site/openwrt ]; then
+            test -s _site/openwrt/25.12/noarch/base/packages.adb
+            test -s _site/openwrt/25.12/noarch/base/openwrt-app-apk-public-key.pem
+          fi
+          du -sh _site
+          total_bytes="$(du -sb _site | awk '{print $1}')"
+          if [ "$total_bytes" -gt 900000000 ]; then
+            echo "Pages payload is approaching/exceeding the 1 GB supported limit." >&2
+            exit 1
+          fi
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v6
+
+      - name: Upload complete Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+      - name: Deploy GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
