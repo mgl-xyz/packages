@@ -76,14 +76,28 @@ jobs:
       - name: Validate assembled site
         run: |
           set -euo pipefail
-          test -s _site/index.html
-          test -s _site/CNAME
-          test -s _site/dists/noble/Release
-          test -s _site/dists/resolute/Release
-          if [ -d _site/openwrt ]; then
-            test -s _site/openwrt/apk/noarch/base/packages.adb
-            test -s _site/openwrt/apk/noarch/base/openwrt-app-apk-public-key.pem
-          fi
+
+          check_file() {
+            local path="$1"
+            if [ ! -s "$path" ]; then
+              echo "::error file=$path::Required site file is missing or empty: $path" >&2
+              echo "Assembled site files:" >&2
+              find _site -maxdepth 7 -type f -printf '%p (%s bytes)\\n' | sort | head -n 250 >&2 || true
+              exit 1
+            fi
+          }
+
+          check_file _site/index.html
+          check_file _site/CNAME
+          check_file _site/dists/noble/Release
+          check_file _site/dists/resolute/Release
+          check_file _site/openwrt/apk/noarch/base/packages.adb
+          check_file _site/openwrt/apk/noarch/base/openwrt-app-apk-public-key.pem
+          find _site/openwrt/apk/noarch/base -maxdepth 1 -type f -name '*.apk' -print -quit | grep -q . || {
+            echo "::error::OpenWrt APK feed contains no .apk package files." >&2
+            exit 1
+          }
+
           du -sh _site
           total_bytes="$(du -sb _site | awk '{print $1}')"
           if [ "$total_bytes" -gt 900000000 ]; then
