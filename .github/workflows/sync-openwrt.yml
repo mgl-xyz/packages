@@ -73,8 +73,31 @@ jobs:
             exit 1
           }
 
-          # Keep the upstream signed index, public key and APK files byte-for-byte.
-          echo "Mirrored $tag ($actual_digest) without rebuilding or re-signing."
+          # Build the matching apk-tools v3 verifier (OpenWrt 25.12 uses 3.0.5).
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends git meson ninja-build pkg-config gcc libssl-dev zlib1g-dev libzstd-dev
+          apk_rev="b5a31c0d865342ad80be10d68f1bb3d3ad9b0866"
+          apk_src="$RUNNER_TEMP/apk-tools"
+          apk_prefix="$RUNNER_TEMP/apk-tools-install"
+          git init -q "$apk_src"
+          git -C "$apk_src" fetch -q --depth 1 https://github.com/alpinelinux/apk-tools.git "$apk_rev"
+          git -C "$apk_src" checkout -q FETCH_HEAD
+          meson setup "$apk_src/build" "$apk_src" --prefix="$apk_prefix" --libdir=lib --buildtype=release \
+            -Dlua=disabled -Dpython=disabled -Ddocs=disabled -Dhelp=disabled -Dtests=disabled \
+            -Durl_backend=wget -Dc_link_args="-Wl,-rpath,$apk_prefix/lib"
+          ninja -C "$apk_src/build" install
+          apk_bin="$apk_prefix/bin/apk"
+          "$apk_bin" --version | grep -q 'apk-tools 3\.0\.5' || {
+            echo "Unexpected apk-tools version; expected v3.0.5." >&2
+            exit 1
+          }
+
+          # Verify signed APK packages and the signed ADB index using the
+          # public key shipped with the feed. No package is rebuilt or re-signed.
+          "$apk_bin" --keys-dir "$feed/base" verify "$feed/base"/*.apk "$feed/base/packages.adb"
+
+          # Preserve the upstream signed index, public key and APK files byte-for-byte.
+          echo "Mirrored and cryptographically verified $tag ($actual_digest) without rebuilding or re-signing."
 
       - name: Upload OpenWrt site artifact
         uses: actions/upload-artifact@v4
