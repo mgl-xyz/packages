@@ -6,6 +6,12 @@ on:
       - Publish signed mGL APT repository
       - Sync OpenWrt APK feed
     types: [completed]
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "CNAME"
+      - ".github/workflows/deploy-pages.yml"
   workflow_dispatch:
 
 permissions:
@@ -21,12 +27,22 @@ concurrency:
 jobs:
   deploy:
     name: Assemble and deploy complete Pages site
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-26.04
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Checkout site content
+        uses: actions/checkout@v7
+
+      - name: Assemble static site shell
+        run: |
+          set -euo pipefail
+          mkdir -p _site
+          cp -a site/. _site/
+          cp CNAME _site/CNAME
+
       - name: Download latest successful APT artifact
         env:
           GH_TOKEN: ${{ github.token }}
