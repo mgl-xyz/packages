@@ -139,30 +139,28 @@ The project catalog is maintained in packages.json. To add a project:
 
 The publisher discovers releases from the catalog and does not need project-specific changes.
 
-## OpenWrt 25.12 APK feed
+## OpenWrt 25.12+ APK feed
 
-The OpenWrt feed is published only for signed releases of the mGL LuCI theme. It is hosted alongside the APT repository and does not replace the router's official OpenWrt feeds.
+The OpenWrt feed distributes the signed, architecture-independent LuCI theme package built by [mgl-cloud/openwrt-app](https://github.com/mgl-cloud/openwrt-app). mGL Packages does not rebuild the package; it imports the upstream signed feed and publishes it at a stable URL.
 
-For supported MediaTek Filogic devices using the `aarch64_cortex-a53` APK architecture:
+OpenWrt 25.12+ uses `apk` (apk-tools v3). Add the mGL signing key and feed on the router:
 
 ~~~sh
-set -e
-ARCH="$(apk --print-arch)"
-[ "$ARCH" = "aarch64_cortex-a53" ] || {
-  echo "Unsupported mGL OpenWrt feed architecture: $ARCH" >&2
-  exit 1
-}
+set -eu
 
-KEY_URL="https://mirrors.mgl.xyz/openwrt/25.12/$ARCH/base/openwrt-app-apk-public-key.pem"
-FEED_URL="https://mirrors.mgl.xyz/openwrt/25.12/$ARCH/base/packages.adb"
+BASE_URL="https://mirrors.mgl.xyz/openwrt/25.12/noarch/base"
+KEY_URL="$BASE_URL/openwrt-app-apk-public-key.pem"
+FEED_URL="$BASE_URL/packages.adb"
 
 mkdir -p /etc/apk/keys /etc/apk/repositories.d
 wget -O /etc/apk/keys/openwrt-app-apk-public-key.pem "$KEY_URL"
-echo "$FEED_URL" > /etc/apk/repositories.d/mgl-openwrt-app.list
+printf '%s\\n' "$FEED_URL" > /etc/apk/repositories.d/mgl-openwrt-app.list
 
 apk update
 apk add luci-theme-openwrt-app
 ~~~
+
+The package is marked `noarch`, so the same feed serves supported OpenWrt 25.12+ targets. Keep the official OpenWrt feeds enabled; they provide the package dependencies. The mGL feed contains the LuCI theme package only and does not replace the official feeds.
 
 To update the theme later:
 
@@ -171,4 +169,4 @@ apk update
 apk upgrade luci-theme-openwrt-app
 ~~~
 
-The public key is installed before adding the feed, so APK can verify the signed index and package signatures. If the feed URL is not yet available, the project has not published a signed OpenWrt release; do not bypass verification with `--allow-untrusted`.
+The public key is installed before adding the feed, allowing APK to verify the signed index and package. Do not bypass signature verification with `--allow-untrusted`.
