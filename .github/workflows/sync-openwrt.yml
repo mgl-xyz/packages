@@ -1,6 +1,10 @@
 name: Sync OpenWrt APK feed
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/sync-openwrt.yml"
   schedule:
     - cron: "23 3 * * *"
   repository_dispatch:
