@@ -1,4 +1,4 @@
-name: Sync OpenWrt APK feed
+name: Sync OpenWrt APK and IPK feeds
 
 on:
   push:
@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   sync-openwrt:
-    name: Mirror upstream signed OpenWrt 25.12 feed
+    name: Mirror upstream APK and legacy IPK feeds
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
@@ -66,16 +66,32 @@ jobs:
             esac
           done < <(tar -tzf "$archive")
 
-          mkdir -p _site/openwrt/apk/noarch
-          tar --no-same-owner --no-same-permissions -xzf "$archive" -C _site/openwrt/apk/noarch
+          mkdir -p "$RUNNER_TEMP/apk-feed" _site/openwrt/apk _site/openwrt/ipk
+          tar --no-same-owner --no-same-permissions -xzf "$archive" -C "$RUNNER_TEMP/apk-feed"
 
-          feed="_site/openwrt/apk/noarch"
-          test -s "$feed/base/packages.adb"
-          test -s "$feed/base/openwrt-app-apk-public-key.pem"
-          find "$feed/base" -maxdepth 1 -type f -name '*.apk' -print -quit | grep -q . || {
+          feed="$RUNNER_TEMP/apk-feed/base"
+          test -s "$feed/packages.adb"
+          test -s "$feed/openwrt-app-apk-public-key.pem"
+          find "$feed" -maxdepth 1 -type f -name '*.apk' -print -quit | grep -q . || {
             echo "The upstream feed contains no APK package files." >&2
             exit 1
           }
+
+          cp -a "$feed/." _site/openwrt/apk/
+
+          # Mirror the legacy IPK release asset and generate an opkg index.
+          ipk_name="$(jq -r '.assets[] | select(.name | endswith("_all.ipk")) | .name' <<<"$release_json" | head -n1)"
+          test -n "$ipk_name" || { echo "No legacy IPK asset in release $tag" >&2; exit 1; }
+          ipk_digest="$(jq -r --arg name "$ipk_name" '.assets[] | select(.name == $name) | .digest // empty' <<<"$release_json")"
+          test -n "$ipk_digest"
+          gh release download "$tag" --repo mgl-cloud/openwrt-app --pattern "$ipk_name" --dir "$RUNNER_TEMP/upstream"
+          actual_ipk_digest="sha256:$(sha256sum "$RUNNER_TEMP/upstream/$ipk_name" | awk '{print $1}')"
+          test "$actual_ipk_digest" = "$ipk_digest"
+          cp "$RUNNER_TEMP/upstream/$ipk_name" _site/openwrt/ipk/
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends opkg-utils
+          ( cd _site/openwrt/ipk && opkg-make-index . > Packages )
+          gzip -9n -c _site/openwrt/ipk/Packages > _site/openwrt/ipk/Packages.gz
 
           # Build the matching apk-tools v3 verifier (OpenWrt 25.12 uses 3.0.5).
           sudo apt-get update
@@ -100,15 +116,15 @@ jobs:
           # published public key is placed in the verifier's trust directory.
           keyring="$RUNNER_TEMP/openwrt-apk-keyring"
           mkdir -p "$keyring"
-          cp "$feed/base/openwrt-app-apk-public-key.pem" "$keyring/"
+          cp "_site/openwrt/apk/openwrt-app-apk-public-key.pem" "$keyring/"
 
           # Verify each signed APK and the signed ADB index against that key.
-          for file in "$feed/base"/*.apk "$feed/base/packages.adb"; do
+          for file in _site/openwrt/apk/*.apk _site/openwrt/apk/packages.adb; do
             "$apk_bin" --keys-dir "$keyring" verify "$file"
           done
 
           # Preserve the upstream signed index, public key and APK files byte-for-byte.
-          echo "Mirrored and cryptographically verified $tag ($actual_digest) without rebuilding or re-signing."
+          echo "Mirrored and cryptographically verified APK feed for $tag; mirrored legacy IPK and generated Packages index."
 
       - name: Upload OpenWrt site artifact
         uses: actions/upload-artifact@v4
