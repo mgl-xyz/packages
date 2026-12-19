@@ -141,34 +141,45 @@ The Ubuntu APT build-project catalog is maintained in packages.json. To add an A
 
 The APT publisher discovers releases from the catalog and does not need project-specific changes. The OpenWrt feed is handled separately: it imports the latest signed `luci-theme-v*` release from `mgl-cloud/openwrt-app` when that project publishes a new feed.
 
-## OpenWrt 25.12+ APK feed
+## OpenWrt package feeds
 
-The OpenWrt feed distributes the signed, architecture-independent LuCI theme package built by [mgl-cloud/openwrt-app](https://github.com/mgl-cloud/openwrt-app). mGL Packages does not rebuild the package; it imports the upstream signed feed and publishes it at a stable URL.
+mGL republishes the upstream [mgl-cloud/openwrt-app](https://github.com/mgl-cloud/openwrt-app) LuCI theme in two native package formats. The upstream project builds both formats; mGL mirrors the signed APK feed and publishes an opkg index for the legacy IPK package.
 
-OpenWrt 25.12+ uses `apk` (apk-tools v3). Add the mGL signing key and feed on the router:
+### OpenWrt 25.12+ (apk-tools v3)
+
+The APK repository URL is:
+
+`https://mirrors.mgl.xyz/openwrt/apk/`
+
+Configure it on the router:
 
 ~~~sh
-set -eu
-
-BASE_URL="https://mirrors.mgl.xyz/openwrt/25.12/noarch/base"
-KEY_URL="$BASE_URL/openwrt-app-apk-public-key.pem"
-FEED_URL="$BASE_URL/packages.adb"
-
+( set -eu
+BASE_URL="https://mirrors.mgl.xyz/openwrt/apk"
 mkdir -p /etc/apk/keys /etc/apk/repositories.d
-wget -O /etc/apk/keys/openwrt-app-apk-public-key.pem "$KEY_URL"
-echo "$FEED_URL" > /etc/apk/repositories.d/mgl-openwrt-app.list
-
+wget -O /etc/apk/keys/openwrt-app-apk-public-key.pem "$BASE_URL/openwrt-app-apk-public-key.pem"
+echo "$BASE_URL/packages.adb" > /etc/apk/repositories.d/mgl-openwrt-app.list
 apk update
 apk add luci-theme-openwrt-app
+)
 ~~~
 
-The package is marked `noarch`, so the same feed serves supported OpenWrt 25.12+ targets. Keep the official OpenWrt feeds enabled; they provide the package dependencies. The mGL feed contains the LuCI theme package only and does not replace the official feeds.
+The APK package is architecture-independent (`noarch`). Keep the official OpenWrt feeds enabled because they provide the package dependencies. Do not bypass signature verification.
 
-To update the theme later:
+### Older opkg-based OpenWrt releases
+
+The legacy IPK repository URL is:
+
+`https://mirrors.mgl.xyz/openwrt/ipk/`
+
+Add it to the router's opkg configuration:
 
 ~~~sh
-apk update
-apk upgrade luci-theme-openwrt-app
+( set -eu
+echo "src/gz mgl-openwrt-app https://mirrors.mgl.xyz/openwrt/ipk" >> /etc/opkg/customfeeds.conf
+opkg update
+opkg install luci-theme-openwrt-app
+)
 ~~~
 
-The public key is installed before adding the feed, allowing APK to verify the signed index and package. Do not bypass signature verification with `--allow-untrusted`.
+The IPK feed contains the upstream `.ipk` package and generated `Packages` / `Packages.gz` indexes. Use APK only on OpenWrt 25.12+ systems configured for apk-tools v3, and use IPK only on older opkg-based systems. The two formats are not interchangeable.
