@@ -110,8 +110,11 @@ jobs:
           test -n "$archive"
           arch="${archive##*openwrt-feed-25.12-}"
           arch="${arch%.tar.gz}"
-          case "$arch" in aarch64_cortex-a53) ;; *) echo "Unsupported OpenWrt feed architecture: $arch" >&2; exit 1 ;; esac
-          destination="_site/openwrt/25.12/$arch"
+          # The upstream theme is architecture-independent (APK noarch).
+          # Keep the feed under a stable noarch path; the APK index/package
+          # metadata remains the source of truth for package compatibility.
+          case "$arch" in noarch) ;; *) echo "Unsupported OpenWrt feed architecture: $arch" >&2; exit 1 ;; esac
+          destination="_site/openwrt/25.12/noarch"
           rm -rf "$destination"
           mkdir -p "$destination"
           tar -xzf "$archive" -C "$destination"
