@@ -96,9 +96,16 @@ jobs:
             exit 1
           }
 
-          # Verify signed APK packages and the signed ADB index using the
-          # public key shipped with the feed. No package is rebuilt or re-signed.
-          "$apk_bin" --keys-dir "$feed/base" verify "$feed/base"/*.apk "$feed/base/packages.adb"
+          # Recreate the upstream CI keyring layout exactly: only the
+          # published public key is placed in the verifier's trust directory.
+          keyring="$RUNNER_TEMP/openwrt-apk-keyring"
+          mkdir -p "$keyring"
+          cp "$feed/base/openwrt-app-apk-public-key.pem" "$keyring/"
+
+          # Verify each signed APK and the signed ADB index against that key.
+          for file in "$feed/base"/*.apk "$feed/base/packages.adb"; do
+            "$apk_bin" --keys-dir "$keyring" verify "$file"
+          done
 
           # Preserve the upstream signed index, public key and APK files byte-for-byte.
           echo "Mirrored and cryptographically verified $tag ($actual_digest) without rebuilding or re-signing."
