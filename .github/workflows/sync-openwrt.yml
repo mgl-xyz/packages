@@ -1,0 +1,85 @@
+name: Sync OpenWrt APK feed
+
+on:
+  schedule:
+    - cron: "23 3 * * *"
+  repository_dispatch:
+    types: [openwrt-feed-release]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mgl-openwrt-sync
+  cancel-in-progress: false
+
+jobs:
+  sync-openwrt:
+    name: Mirror upstream signed OpenWrt 25.12 feed
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - name: Download latest upstream release feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          release_json="$(gh api repos/mgl-cloud/openwrt-app/releases/latest)"
+          tag="$(jq -r '.tag_name' <<<"$release_json")"
+          [[ "$tag" == luci-theme-v* ]] || {
+            echo "Latest upstream release is not a LuCI theme release: $tag" >&2
+            exit 1
+          }
+
+          asset_name="openwrt-feed-25.12-noarch.tar.gz"
+          expected_digest="$(jq -r --arg name "$asset_name" '.assets[] | select(.name == $name) | .digest // empty' <<<"$release_json")"
+          test -n "$expected_digest" || {
+            echo "Release $tag does not contain $asset_name." >&2
+            exit 1
+          }
+
+          mkdir -p "$RUNNER_TEMP/upstream"
+          gh release download "$tag" \
+            --repo mgl-cloud/openwrt-app \
+            --pattern "$asset_name" \
+            --dir "$RUNNER_TEMP/upstream"
+
+          archive="$RUNNER_TEMP/upstream/$asset_name"
+          test -s "$archive"
+
+          actual_digest="sha256:$(sha256sum "$archive" | awk '{print $1}')"
+          test "$actual_digest" = "$expected_digest" || {
+            echo "Upstream release asset digest mismatch." >&2
+            exit 1
+          }
+
+          # Reject unsafe archive paths before extraction.
+          while IFS= read -r entry; do
+            case "$entry" in
+              /*|../*|*/../*|*/..) echo "Unsafe path in upstream archive: $entry" >&2; exit 1 ;;
+            esac
+          done < <(tar -tzf "$archive")
+
+          mkdir -p _site/openwrt/25.12/noarch
+          tar --no-same-owner --no-same-permissions -xzf "$archive" -C _site/openwrt/25.12/noarch
+
+          feed="_site/openwrt/25.12/noarch"
+          test -s "$feed/base/packages.adb"
+          test -s "$feed/base/openwrt-app-apk-public-key.pem"
+          find "$feed/base" -maxdepth 1 -type f -name '*.apk' -print -quit | grep -q . || {
+            echo "The upstream feed contains no APK package files." >&2
+            exit 1
+          }
+
+          # Keep the upstream signed index, public key and APK files byte-for-byte.
+          echo "Mirrored $tag ($actual_digest) without rebuilding or re-signing."
+
+      - name: Upload OpenWrt site artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: openwrt-site
+          path: _site/
+          if-no-files-found: error
+          retention-days: 14
