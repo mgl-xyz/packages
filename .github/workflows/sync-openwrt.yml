@@ -66,10 +66,10 @@ jobs:
             esac
           done < <(tar -tzf "$archive")
 
-          mkdir -p _site/openwrt/25.12/noarch
-          tar --no-same-owner --no-same-permissions -xzf "$archive" -C _site/openwrt/25.12/noarch
+          mkdir -p _site/openwrt/apk/noarch
+          tar --no-same-owner --no-same-permissions -xzf "$archive" -C _site/openwrt/apk/noarch
 
-          feed="_site/openwrt/25.12/noarch"
+          feed="_site/openwrt/apk/noarch"
           test -s "$feed/base/packages.adb"
           test -s "$feed/base/openwrt-app-apk-public-key.pem"
           find "$feed/base" -maxdepth 1 -type f -name '*.apk' -print -quit | grep -q . || {
