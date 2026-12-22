@@ -1,6 +1,10 @@
 name: Sync TunnelCraft Linux binaries
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/sync-tunnelcraft.yml"
   schedule:
     - cron: "41 * * * *"
   workflow_dispatch:
