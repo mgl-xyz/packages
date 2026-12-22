@@ -110,7 +110,7 @@ jobs:
           if [ -f _site/tunnelcraft/latest.json ]; then
             check_file _site/tunnelcraft/latest.json
             for arch in amd64 arm64; do
-              check_file "$(jq -r --arg arch "$arch" '.base_url + .assets[$arch]' _site/tunnelcraft/latest.json | sed 's#https://mirrors.mgl.xyz/##')"
+              check_file "_site/$(jq -r --arg arch "$arch" '.base_url + .assets[$arch]' _site/tunnelcraft/latest.json | sed 's#https://mirrors.mgl.xyz/##')"
             done
           fi
           check_file _site/CNAME
