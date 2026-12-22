@@ -13,7 +13,7 @@ if [[ "${EUID}" -ne 0 ]]; then
   exit 1
 fi
 
-for command in curl sha256sum tar python3 systemctl; do
+for command in curl sha256sum tar python3 systemctl wg; do
   command -v "$command" >/dev/null 2>&1 || {
     echo "Missing required command: $command" >&2
     exit 1
@@ -64,24 +64,23 @@ tar -tzf "$tmp/$archive" | grep -qx 'tunnelcraft' || {
 }
 tar -xzf "$tmp/$archive" -C "$tmp"
 
-if ! getent group tunnelcraft >/dev/null; then
-  groupadd --system tunnelcraft
-fi
-if ! id tunnelcraft >/dev/null 2>&1; then
-  useradd --system --gid tunnelcraft --home-dir "$DATA_DIR" --no-create-home --shell /usr/sbin/nologin tunnelcraft
-fi
-
-install -d -o root -g root -m 0755 "$INSTALL_DIR" "$CONFIG_DIR"
-install -d -o tunnelcraft -g tunnelcraft -m 0750 "$DATA_DIR"
+install -d -o root -g root -m 0755 "$INSTALL_DIR" "$CONFIG_DIR" /etc/wireguard
+install -d -o root -g root -m 0700 "$DATA_DIR"
 install -m 0755 "$tmp/tunnelcraft" "$INSTALL_DIR/tunnelcraft"
 
 if [[ ! -f "$CONFIG_DIR/tunnelcraft.env" ]]; then
   umask 077
-  printf 'LISTEN_ADDR=:8080\nDATABASE_PATH=%s/tunnelcraft.db\nAPI_TOKEN=%s\n' \
+  printf 'LISTEN_ADDR=:8080\nDATABASE_PATH=%s/tunnelcraft.db\nAPI_TOKEN=%s\nWG_INTERFACE=wg0\nWG_ENDPOINT=\nWG_DNS=1.1.1.1\nWG_ALLOWED_IPS=0.0.0.0/0, ::/0\n' \
     "$DATA_DIR" "$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')" > "$CONFIG_DIR/tunnelcraft.env"
 fi
 chown root:root "$CONFIG_DIR/tunnelcraft.env"
 chmod 0600 "$CONFIG_DIR/tunnelcraft.env"
+for setting in 'WG_INTERFACE=wg0' 'WG_ENDPOINT=' 'WG_DNS=1.1.1.1' 'WG_ALLOWED_IPS=0.0.0.0/0, ::/0'; do
+  key="${setting%%=*}"
+  if ! grep -q "^$key=" "$CONFIG_DIR/tunnelcraft.env"; then
+    printf '%s\\n' "$setting" >> "$CONFIG_DIR/tunnelcraft.env"
+  fi
+done
 
 cat > "$UNIT_FILE" <<'UNIT'
 [Unit]
@@ -91,8 +90,6 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=tunnelcraft
-Group=tunnelcraft
 EnvironmentFile=/etc/tunnelcraft/tunnelcraft.env
 ExecStart=/usr/local/bin/tunnelcraft
 Restart=on-failure
@@ -107,9 +104,9 @@ ProtectControlGroups=true
 LockPersonality=true
 RestrictSUIDSGID=true
 RestrictRealtime=true
-CapabilityBoundingSet=
-AmbientCapabilities=
-ReadWritePaths=/var/lib/tunnelcraft
+CapabilityBoundingSet=CAP_NET_ADMIN
+AmbientCapabilities=CAP_NET_ADMIN
+ReadWritePaths=/var/lib/tunnelcraft /etc/wireguard
 
 [Install]
 WantedBy=multi-user.target
