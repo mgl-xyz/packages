@@ -23,6 +23,7 @@ The installation instructions detect the Ubuntu codename and architecture automa
 | Project | Upstream source | Build policy |
 |---|---|---|
 | Cockpit | https://github.com/cockpit-project/cockpit | Independent source checks, build, install/upgrade tests and release history |
+| TunnelCraft (`tunnelcraft`) | https://github.com/mgl-xyz/tunnelcraft | Native amd64/arm64 Debian packages for Noble and Resolute; standalone installer remains available |
 | OpenWrt App LuCI theme (`luci-theme-openwrt-app`) | https://github.com/mgl-cloud/openwrt-app | Import and republish the upstream signed OpenWrt 25.12+ APK feed; no rebuild in mGL Packages |
 
 Additional projects such as NUT can be added without changing the APT client configuration. Each project gets its own build workflow and release namespace; the shared publisher aggregates all .deb artifacts into the Ubuntu suite indexes.
@@ -76,6 +77,21 @@ Then install the package you need, for example:
 ~~~bash
 sudo apt install cockpit
 ~~~
+
+TunnelCraft can be installed from the same configured source:
+
+~~~bash
+sudo apt update
+sudo apt install tunnelcraft
+~~~
+
+Or use the standalone installer without configuring APT:
+
+~~~bash
+curl -fsSL https://mirrors.mgl.xyz/tunnelcraft/install.sh | sudo bash
+~~~
+
+The APT package depends on `wireguard-tools`, installs a systemd service, and preserves its configuration and database when upgraded or removed. Project and Docker deployment documentation: https://github.com/mgl-xyz/tunnelcraft
 
 Updates use the normal APT workflow:
 
@@ -132,7 +148,7 @@ Confirm that the candidate versions come from `https://mirrors.mgl.xyz/`. APT ca
 
 ## Development
 
-The Ubuntu APT build-project catalog is maintained in packages.json. To add an APT-built project:
+The Ubuntu APT build-project catalog is maintained in packages.json. Each project declares its source repository, supported suites, architectures, retained release count and required core package names. The publisher downloads releases from each declared repository and validates those core packages without project-specific checks. To add an APT-built project:
 
 1. Add its metadata to packages.json.
 2. Add independent Noble and Resolute build workflows, each using a native amd64/arm64 matrix (or only the suites it supports).
