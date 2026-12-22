@@ -35,58 +35,62 @@ jobs:
 
       - name: Download latest retained releases for each project and Ubuntu series
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.TUNNELCRAFT_READ_TOKEN || github.token }}
         run: |
           set -euo pipefail
           mkdir -p _site/pool/main
-          releases_json="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,publishedAt,isDraft,isPrerelease)"
-          while IFS= read -r project; do
-            [ -n "$project" ] || continue
-            for suite in noble resolute; do
-              jq_filter='[.[] | select(.isDraft == false and .isPrerelease == false and (
-                (.tagName | startswith($project + "-") and endswith("-" + $suite))
-                or ($project == "cockpit" and $suite == "noble" and (.tagName | test("^[0-9].*-noble$")))
-                or ($project == "cockpit" and $suite == "resolute" and (.tagName | test("^[0-9]+$") or test("^[0-9].*-resolute$")))
-              ))]'
-              mapfile -t tags < <(jq -r --arg project "$project" --arg suite "$suite" "$jq_filter | sort_by(.publishedAt) | reverse | .[0:2][] | .tagName" <<<"$releases_json")
+          while IFS= read -r project_json; do
+            id="$(jq -r '.id' <<<"$project_json")"
+            repository="$(jq -r '.repository // "mgl-xyz/cockpit"' <<<"$project_json")"
+            prefix="$(jq -r '.release_tag_prefix // (.id + "-")' <<<"$project_json")"
+            retained="$(jq -r '.retained_releases_per_suite // 2' <<<"$project_json")"
+            while IFS= read -r suite; do
+              [ -n "$suite" ] || continue
+              releases_json="$(gh release list --repo "$repository" --limit 100 --json tagName,publishedAt,isDraft,isPrerelease)"
+              jq_filter='[.[] | select(.isDraft == false and .isPrerelease == false and
+                ((.tagName | startswith($prefix) and endswith("-" + $suite))
+                or ($id == "cockpit" and $suite == "noble" and (.tagName | test("^[0-9].*-noble$")))
+                or ($id == "cockpit" and $suite == "resolute" and (.tagName | test("^[0-9]+$") or test("^[0-9].*-resolute$")))))]'
+              mapfile -t tags < <(jq -r --arg prefix "$prefix" --arg id "$id" --arg suite "$suite" --argjson retained "$retained" "$jq_filter | sort_by(.publishedAt) | reverse | .[0:$retained][] | .tagName" <<<"$releases_json")
               if [ "${#tags[@]}" -eq 0 ]; then
-                echo "No releases found for $project/$suite; skipping."
+                echo "No releases found for $id/$suite; skipping."
                 continue
               fi
               latest_tag="${tags[0]}"
               for tag in "${tags[@]}"; do
-                release_dir="$RUNNER_TEMP/releases/$project/$suite/$tag"
-                package_dir="_site/pool/main/$suite/$project/$tag"
+                release_dir="$RUNNER_TEMP/releases/$id/$suite/$tag"
+                package_dir="_site/pool/main/$suite/$id/$tag"
                 mkdir -p "$release_dir" "$package_dir"
-                gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$release_dir" --pattern '*.deb'
-                if ! find "$release_dir" -maxdepth 1 -type f -name '*.deb' -print -quit | grep -q .; then
-                  echo "Release $tag contains no Debian packages." >&2
+                gh release download "$tag" --repo "$repository" --dir "$release_dir" --pattern '*.deb'
+                compgen -G "$release_dir/*.deb" >/dev/null || {
+                  echo "Release $repository/$tag contains no Debian packages." >&2
                   exit 1
-                fi
+                }
                 for deb in "$release_dir"/*.deb; do
                   arch="$(dpkg-deb -f "$deb" Architecture)"
                   case "$arch" in amd64|arm64|all) ;; *) echo "Unsupported package architecture $arch in $deb" >&2; exit 1 ;; esac
                   cp -v "$deb" "$package_dir/"
                 done
-                # Only the newest retained release must be complete for both architectures.
-                # Older releases may predate ARM64 support and must not block deployment.
                 if [ "$tag" = "$latest_tag" ]; then
-                  for required_arch in amd64 arm64; do
-                    ws_found=false
-                    for deb in "$release_dir"/*.deb; do
-                      package_name="$(dpkg-deb -f "$deb" Package)"
-                      package_arch="$(dpkg-deb -f "$deb" Architecture)"
-                      if [ "$package_name" = "cockpit-ws" ] && [ "$package_arch" = "$required_arch" ]; then ws_found=true; fi
-                    done
-                    test "$ws_found" = true || {
-                      echo "Latest release $tag is missing cockpit-ws for $required_arch." >&2
-                      exit 1
-                    }
+                  for required_arch in $(jq -r '.architectures[]' <<<"$project_json"); do
+                    while IFS= read -r required_package; do
+                      [ -n "$required_package" ] || continue
+                      found=false
+                      for deb in "$release_dir"/*.deb; do
+                        package_name="$(dpkg-deb -f "$deb" Package)"
+                        package_arch="$(dpkg-deb -f "$deb" Architecture)"
+                        if [ "$package_name" = "$required_package" ] && { [ "$package_arch" = "$required_arch" ] || [ "$package_arch" = all ]; }; then found=true; fi
+                      done
+                      test "$found" = true || {
+                        echo "Latest release $repository/$tag is missing $required_package for $required_arch." >&2
+                        exit 1
+                      }
+                    done < <(jq -r '.required_packages[]?' <<<"$project_json")
                   done
                 fi
               done
-            done
-          done < <(jq -r '.projects[].id' packages.json)
+            done < <(jq -r '.supported_suites[]' <<<"$project_json")
+          done < <(jq -c '.projects[]' packages.json)
 
       - name: Generate Ubuntu suite and architecture indexes and Release metadata
         run: |
@@ -106,19 +110,29 @@ jobs:
               grep -q "^Filename: pool/main/$suite/" "$index_dir/Packages"
               grep -Eq "^Architecture: ($arch|all)$" "$index_dir/Packages"
               awk -v arch="$arch" '/^Architecture: / && $2 != arch && $2 != "all" { exit 1 }' "$index_dir/Packages"
-              # Fail closed if the core Cockpit web service package is missing.
-              awk -v wanted="cockpit-ws" -v arch="$arch" 'BEGIN { RS=""; FS="\n" }
-                { package=""; architecture=""
-                  for (i=1; i<=NF; i++) {
-                    if ($i ~ /^Package: /) { sub(/^Package: /, "", $i); package=$i }
-                    if ($i ~ /^Architecture: /) { sub(/^Architecture: /, "", $i); architecture=$i }
-                  }
-                  if (package == wanted && architecture == arch) found=1
-                }
-                END { exit(found ? 0 : 1) }' "$index_dir/Packages" || {
-                  echo "Missing cockpit-ws for $suite/$arch in generated APT index." >&2
-                  exit 1
-                }
+              # Validate every configured core package for projects supporting this suite/architecture.
+              while IFS= read -r project_json; do
+                project_id="$(jq -r '.id' <<<"$project_json")"
+                if ! jq -e --arg suite "$suite" '.supported_suites | index($suite)' <<<"$project_json" >/dev/null ||
+                   ! jq -e --arg arch "$arch" '.architectures | index($arch)' <<<"$project_json" >/dev/null; then
+                  continue
+                fi
+                while IFS= read -r wanted; do
+                  [ -n "$wanted" ] || continue
+                  awk -v wanted="$wanted" -v arch="$arch" 'BEGIN { RS=""; FS="\\n" }
+                    { package=""; architecture=""
+                      for (i=1; i<=NF; i++) {
+                        if ($i ~ /^Package: /) { sub(/^Package: /, "", $i); package=$i }
+                        if ($i ~ /^Architecture: /) { sub(/^Architecture: /, "", $i); architecture=$i }
+                      }
+                      if (package == wanted && (architecture == arch || architecture == "all")) found=1
+                    }
+                    END { exit(found ? 0 : 1) }' "$index_dir/Packages" || {
+                      echo "Missing required package $wanted for $project_id/$suite/$arch in generated APT index." >&2
+                      exit 1
+                    }
+                done < <(jq -r '.required_packages[]?' <<<"$project_json")
+              done < <(jq -c '.projects[]' packages.json)
             done
             apt-ftparchive \
               -o APT::FTPArchive::Release::Origin="mGL Packages" \
