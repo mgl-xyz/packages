@@ -57,6 +57,11 @@ jobs:
           }
           EOF
 
+          gh api repos/mgl-xyz/tunnelcraft/contents/deploy/install.sh --jq '.content' \
+            | base64 --decode > _site/tunnelcraft/install.sh
+          bash -n _site/tunnelcraft/install.sh
+          chmod 0644 _site/tunnelcraft/install.sh
+
       - name: Upload TunnelCraft site artifact
         uses: actions/upload-artifact@v4
         with:
