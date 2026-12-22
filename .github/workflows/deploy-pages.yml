@@ -5,6 +5,7 @@ on:
     workflows:
       - Publish signed mGL APT repository
       - Sync OpenWrt APK and IPK feeds
+      - Sync TunnelCraft Linux binaries
     types: [completed]
   push:
     branches: [main]
@@ -73,6 +74,24 @@ jobs:
             exit 1
           fi
 
+      - name: Download latest successful TunnelCraft artifact when available
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          run_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/sync-tunnelcraft.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].id // empty')"
+          if [ -z "$run_id" ]; then
+            echo "No successful TunnelCraft sync exists yet."
+            exit 0
+          fi
+
+          if gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name tunnelcraft-site --dir _site; then
+            echo "TunnelCraft binaries merged into the site."
+          else
+            echo "TunnelCraft artifact is missing from the latest successful sync." >&2
+            exit 1
+          fi
+
       - name: Validate assembled site
         run: |
           set -euo pipefail
@@ -88,6 +107,12 @@ jobs:
           }
 
           check_file _site/index.html
+          if [ -f _site/tunnelcraft/latest.json ]; then
+            check_file _site/tunnelcraft/latest.json
+            for arch in amd64 arm64; do
+              check_file "$(jq -r --arg arch "$arch" '.base_url + .assets[$arch]' _site/tunnelcraft/latest.json | sed 's#https://mirrors.mgl.xyz/##')"
+            done
+          fi
           check_file _site/CNAME
           check_file _site/dists/noble/Release
           check_file _site/dists/resolute/Release
