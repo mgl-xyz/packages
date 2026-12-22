@@ -6,8 +6,37 @@
       "name": "Cockpit",
       "upstream": "https://github.com/cockpit-project/cockpit",
       "release_tag_prefix": "cockpit-",
-      "supported_suites": ["noble", "resolute"],
-      "architectures": ["amd64", "arm64"],
+      "supported_suites": [
+        "noble",
+        "resolute"
+      ],
+      "architectures": [
+        "amd64",
+        "arm64"
+      ],
+      "retained_releases_per_suite": 2,
+      "repository": "mgl-xyz/cockpit",
+      "required_packages": [
+        "cockpit-ws"
+      ]
+    },
+    {
+      "id": "tunnelcraft",
+      "name": "TunnelCraft",
+      "repository": "mgl-xyz/tunnelcraft",
+      "upstream": "https://github.com/mgl-xyz/tunnelcraft",
+      "release_tag_prefix": "tunnelcraft-",
+      "supported_suites": [
+        "noble",
+        "resolute"
+      ],
+      "architectures": [
+        "amd64",
+        "arm64"
+      ],
+      "required_packages": [
+        "tunnelcraft"
+      ],
       "retained_releases_per_suite": 2
     }
   ]
