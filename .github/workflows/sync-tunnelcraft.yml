@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/sync-tunnelcraft.yml"
+      - "tunnelcraft/install.sh"
   schedule:
     - cron: "41 * * * *"
   workflow_dispatch:
@@ -32,8 +33,7 @@ jobs:
           }
 
           mkdir -p "$RUNNER_TEMP/assets" _site/tunnelcraft
-          gh api repos/mgl-xyz/tunnelcraft/contents/deploy/install.sh --jq '.content' \
-            | base64 --decode > _site/tunnelcraft/install.sh
+          install -m 0644 tunnelcraft/install.sh _site/tunnelcraft/install.sh
           bash -n _site/tunnelcraft/install.sh
           chmod 0644 _site/tunnelcraft/install.sh
 
