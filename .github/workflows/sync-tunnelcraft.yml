@@ -24,14 +24,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Prepare TunnelCraft installer and release assets
-        env:
-          GH_TOKEN: ${{ secrets.TUNNELCRAFT_READ_TOKEN }}
         run: |
           set -euo pipefail
-          test -n "$GH_TOKEN" || {
-            echo "::error::Configure TUNNELCRAFT_READ_TOKEN with read-only access to mgl-xyz/tunnelcraft."
-            exit 1
-          }
 
           mkdir -p "$RUNNER_TEMP/assets" _site/tunnelcraft
           curl -fsSL https://raw.githubusercontent.com/mgl-xyz/tunnelcraft/main/deploy/install.sh -o _site/tunnelcraft/install.sh
