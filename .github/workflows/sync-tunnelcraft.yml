@@ -31,11 +31,17 @@ jobs:
             exit 1
           }
 
-          release="$(gh api repos/mgl-xyz/tunnelcraft/releases/latest)"
+          mkdir -p "$RUNNER_TEMP/assets" _site/tunnelcraft
+
+          release="$(gh api repos/mgl-xyz/tunnelcraft/releases/latest 2>/dev/null || true)"
+          if [[ -z "$release" ]]; then
+            echo "No TunnelCraft release exists yet; publishing the installer only."
+            exit 0
+          fi
           tag="$(jq -r '.tag_name' <<<"$release")"
           [[ "$tag" == v* ]] || { echo "Unexpected release tag: $tag" >&2; exit 1; }
 
-          mkdir -p "$RUNNER_TEMP/assets" "_site/tunnelcraft/$tag"
+          mkdir -p "_site/tunnelcraft/$tag"
           for arch in amd64 arm64; do
             name="tunnelcraft_linux_${arch}.tar.gz"
             digest_name="${name}.sha256"
