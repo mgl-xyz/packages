@@ -21,7 +21,7 @@ jobs:
     name: Mirror latest Linux release
     runs-on: ubuntu-26.04
     steps:
-      - name: Download latest private TunnelCraft release
+      - name: Prepare TunnelCraft installer and release assets
         env:
           GH_TOKEN: ${{ secrets.TUNNELCRAFT_READ_TOKEN }}
         run: |
@@ -32,34 +32,33 @@ jobs:
           }
 
           mkdir -p "$RUNNER_TEMP/assets" _site/tunnelcraft
+          gh api repos/mgl-xyz/tunnelcraft/contents/deploy/install.sh --jq '.content' \
+            | base64 --decode > _site/tunnelcraft/install.sh
+          bash -n _site/tunnelcraft/install.sh
+          chmod 0644 _site/tunnelcraft/install.sh
 
           release="$(gh api repos/mgl-xyz/tunnelcraft/releases/latest 2>/dev/null || true)"
-          if [[ -z "$release" ]]; then
-            echo "No TunnelCraft release exists yet; publishing the installer only."
-            exit 0
-          fi
           tag="$(jq -r '.tag_name // empty' <<<"$release" 2>/dev/null || true)"
           if [[ -z "$tag" || "$tag" == "null" ]]; then
-            echo "No published TunnelCraft release yet; publishing the installer only."
-            exit 0
-          fi
-          [[ "$tag" == v* ]] || { echo "Unexpected release tag: $tag" >&2; exit 1; }
+            echo "No published TunnelCraft release yet; publishing installer only."
+          else
+            [[ "$tag" == v* ]] || { echo "Unexpected release tag: $tag" >&2; exit 1; }
+            mkdir -p "_site/tunnelcraft/$tag"
 
-          mkdir -p "_site/tunnelcraft/$tag"
-          for arch in amd64 arm64; do
-            name="tunnelcraft_linux_${arch}.tar.gz"
-            digest_name="${name}.sha256"
-            jq -e --arg name "$name" '.assets[] | select(.name == $name)' <<<"$release" >/dev/null
-            jq -e --arg name "$digest_name" '.assets[] | select(.name == $name)' <<<"$release" >/dev/null
-            gh release download "$tag" --repo mgl-xyz/tunnelcraft --pattern "$name" --dir "$RUNNER_TEMP/assets"
-            gh release download "$tag" --repo mgl-xyz/tunnelcraft --pattern "$digest_name" --dir "$RUNNER_TEMP/assets"
-            (cd "$RUNNER_TEMP/assets" && sha256sum -c "$digest_name")
-            tar -tzf "$RUNNER_TEMP/assets/$name" | grep -qx 'tunnelcraft'
-            install -m 0644 "$RUNNER_TEMP/assets/$name" "_site/tunnelcraft/$tag/$name"
-            install -m 0644 "$RUNNER_TEMP/assets/$digest_name" "_site/tunnelcraft/$tag/$digest_name"
-          done
+            for arch in amd64 arm64; do
+              name="tunnelcraft_linux_${arch}.tar.gz"
+              digest_name="${name}.sha256"
+              jq -e --arg name "$name" '.assets[] | select(.name == $name)' <<<"$release" >/dev/null
+              jq -e --arg name "$digest_name" '.assets[] | select(.name == $name)' <<<"$release" >/dev/null
+              gh release download "$tag" --repo mgl-xyz/tunnelcraft --pattern "$name" --dir "$RUNNER_TEMP/assets"
+              gh release download "$tag" --repo mgl-xyz/tunnelcraft --pattern "$digest_name" --dir "$RUNNER_TEMP/assets"
+              (cd "$RUNNER_TEMP/assets" && sha256sum -c "$digest_name")
+              tar -tzf "$RUNNER_TEMP/assets/$name" | grep -qx 'tunnelcraft'
+              install -m 0644 "$RUNNER_TEMP/assets/$name" "_site/tunnelcraft/$tag/$name"
+              install -m 0644 "$RUNNER_TEMP/assets/$digest_name" "_site/tunnelcraft/$tag/$digest_name"
+            done
 
-          cat > _site/tunnelcraft/latest.json <<EOF
+            cat > _site/tunnelcraft/latest.json <<EOF
           {
             "version": "$tag",
             "base_url": "https://mirrors.mgl.xyz/tunnelcraft/$tag/",
@@ -70,11 +69,7 @@ jobs:
             }
           }
           EOF
-
-          gh api repos/mgl-xyz/tunnelcraft/contents/deploy/install.sh --jq '.content' \
-            | base64 --decode > _site/tunnelcraft/install.sh
-          bash -n _site/tunnelcraft/install.sh
-          chmod 0644 _site/tunnelcraft/install.sh
+          fi
 
       - name: Upload TunnelCraft site artifact
         uses: actions/upload-artifact@v4
