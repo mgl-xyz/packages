@@ -121,6 +121,12 @@ jobs:
                    ! jq -e --arg arch "$arch" '.architectures | index($arch)' <<<"$project_json" >/dev/null; then
                   continue
                 fi
+                # A project may be catalogued before its first Debian release exists.
+                # Validate required packages only after at least one release was imported.
+                if ! find "_site/pool/main/$suite/$project_id" -type f -name '*.deb' -print -quit 2>/dev/null | grep -q .; then
+                  echo "No published Debian assets yet for $project_id/$suite; skipping package validation."
+                  continue
+                fi
                 while IFS= read -r wanted; do
                   [ -n "$wanted" ] || continue
                   awk -v wanted="$wanted" -v arch="$arch" 'BEGIN { RS=""; FS="\\n" }
