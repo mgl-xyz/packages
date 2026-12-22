@@ -38,7 +38,11 @@ jobs:
             echo "No TunnelCraft release exists yet; publishing the installer only."
             exit 0
           fi
-          tag="$(jq -r '.tag_name' <<<"$release")"
+          tag="$(jq -r '.tag_name // empty' <<<"$release" 2>/dev/null || true)"
+          if [[ -z "$tag" || "$tag" == "null" ]]; then
+            echo "No published TunnelCraft release yet; publishing the installer only."
+            exit 0
+          fi
           [[ "$tag" == v* ]] || { echo "Unexpected release tag: $tag" >&2; exit 1; }
 
           mkdir -p "_site/tunnelcraft/$tag"
