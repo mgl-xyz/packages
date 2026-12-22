@@ -34,22 +34,28 @@ jobs:
           sudo apt-get install -y --no-install-recommends apt-utils dpkg-dev gnupg ca-certificates curl jq
 
       - name: Download latest retained releases for each project and Ubuntu series
+        env:
+          GH_TOKEN: ${{ secrets.TUNNELCRAFT_READ_TOKEN }}
         run: |
           set -euo pipefail
+          test -n "$GH_TOKEN" || {
+            echo "::error::Configure TUNNELCRAFT_READ_TOKEN with contents:read access to mgl-xyz/tunnelcraft."
+            exit 1
+          }
           mkdir -p _site/pool/main
           while IFS= read -r project_json; do
             id="$(jq -r '.id' <<<"$project_json")"
             repository="$(jq -r '.repository // "mgl-xyz/cockpit"' <<<"$project_json")"
             prefix="$(jq -r '.release_tag_prefix // (.id + "-")' <<<"$project_json")"
             retained="$(jq -r '.retained_releases_per_suite // 2' <<<"$project_json")"
-            releases_json="$(curl -fsSL -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$repository/releases?per_page=100")"
+            releases_json="$(gh release list --repo "$repository" --limit 100 --json tagName,publishedAt,isDraft,isPrerelease)"
             while IFS= read -r suite; do
               [ -n "$suite" ] || continue
-              jq_filter='[.[] | select(.draft == false and .prerelease == false and
-                ((.tag_name | startswith($prefix) and endswith("-" + $suite))
-                or ($id == "cockpit" and $suite == "noble" and (.tag_name | test("^[0-9].*-noble$")))
-                or ($id == "cockpit" and $suite == "resolute" and (.tag_name | test("^[0-9]+$") or test("^[0-9].*-resolute$")))))]'
-              mapfile -t tags < <(jq -r --arg prefix "$prefix" --arg id "$id" --arg suite "$suite" --argjson retained "$retained" "$jq_filter | sort_by(.published_at) | reverse | .[0:$retained][] | .tag_name" <<<"$releases_json")
+              jq_filter='[.[] | select(.isDraft == false and .isPrerelease == false and
+                ((.tagName | startswith($prefix) and endswith("-" + $suite))
+                or ($id == "cockpit" and $suite == "noble" and (.tagName | test("^[0-9].*-noble$")))
+                or ($id == "cockpit" and $suite == "resolute" and (.tagName | test("^[0-9]+$") or test("^[0-9].*-resolute$")))))]'
+              mapfile -t tags < <(jq -r --arg prefix "$prefix" --arg id "$id" --arg suite "$suite" --argjson retained "$retained" "$jq_filter | sort_by(.publishedAt) | reverse | .[0:$retained][] | .tagName" <<<"$releases_json")
               if [ "${#tags[@]}" -eq 0 ]; then
                 echo "No releases found for $id/$suite; skipping."
                 continue
@@ -59,11 +65,7 @@ jobs:
                 release_dir="$RUNNER_TEMP/releases/$id/$suite/$tag"
                 package_dir="_site/pool/main/$suite/$id/$tag"
                 mkdir -p "$release_dir" "$package_dir"
-                release_json="$(curl -fsSL -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$repository/releases/tags/$tag")"
-                while IFS=$'\t' read -r asset_name asset_url; do
-                  [ -n "$asset_name" ] || continue
-                  curl -fsSL --retry 3 "$asset_url" -o "$release_dir/$asset_name"
-                done < <(jq -r '.assets[] | select(.name | endswith(".deb")) | [.name, .browser_download_url] | @tsv' <<<"$release_json")
+                gh release download "$tag" --repo "$repository" --dir "$release_dir" --pattern '*.deb'
                 compgen -G "$release_dir/*.deb" >/dev/null || {
                   echo "Release $repository/$tag contains no Debian packages." >&2
                   exit 1
