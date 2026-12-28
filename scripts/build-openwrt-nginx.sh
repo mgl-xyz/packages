@@ -205,7 +205,8 @@ for package in directory.glob("*.ipk"):
         )
 if found != expected:
     raise SystemExit(f"Unexpected IPK package set: {sorted(found)}")
-else:
+PY
+else
   test -s "$dest/packages.adb"
   test -s "$dest/mgl-nginx.rsa.pub"
 fi
