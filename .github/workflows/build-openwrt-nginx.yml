@@ -4,7 +4,6 @@ on:
   push:
     branches: [main, nginx-openwrt-apk-ipk]
     paths:
-      - ".github/workflows/build-openwrt-nginx.yml"
       - "scripts/build-openwrt-nginx.sh"
       - "scripts/index-openwrt-ipk.py"
       - "scripts/check-nginx-stable.py"
@@ -44,6 +43,19 @@ jobs:
     steps:
       - name: Check out mGL package repository
         uses: actions/checkout@v7
+
+      - name: Validate build script syntax
+        run: bash -n scripts/build-openwrt-nginx.sh
+
+      - name: Require APK signing key before installing build tools
+        if: matrix.format == 'apk'
+        env:
+          MGL_OPENWRT_APK_PRIVATE_KEY: ${{ secrets.MGL_OPENWRT_APK_PRIVATE_KEY }}
+        run: |
+          if [[ -z "$MGL_OPENWRT_APK_PRIVATE_KEY" ]]; then
+            echo "::error::Configure the MGL_OPENWRT_APK_PRIVATE_KEY Actions secret before building the signed APK feed."
+            exit 1
+          fi
 
       - name: Install host build dependencies
         run: |
