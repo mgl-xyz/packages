@@ -67,7 +67,13 @@ jobs:
             echo "No successful OpenWrt sync exists yet; deploying APT site only."
             exit 0
           fi
-          gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name openwrt-site --dir _site
+
+          if gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name openwrt-site --dir _site; then
+            echo "OpenWrt feed artifact merged into the site."
+          else
+            echo "No OpenWrt artifact found in the latest successful sync." >&2
+            exit 1
+          fi
 
       - name: Download latest successful TunnelCraft artifact when available
         env:
@@ -79,7 +85,13 @@ jobs:
             echo "No successful TunnelCraft sync exists yet."
             exit 0
           fi
-          gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name tunnelcraft-site --dir _site
+
+          if gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name tunnelcraft-site --dir _site; then
+            echo "TunnelCraft binaries merged into the site."
+          else
+            echo "TunnelCraft artifact is missing from the latest successful sync." >&2
+            exit 1
+          fi
 
       - name: Download latest successful OpenWrt Nginx artifacts when available
         env:
@@ -91,6 +103,7 @@ jobs:
             echo "No successful OpenWrt Nginx build exists yet."
             exit 0
           fi
+
           mkdir -p _site/openwrt/nginx
           gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name nginx-apk-site --dir _site/openwrt/nginx
           gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name nginx-ipk-site --dir _site/openwrt/nginx
@@ -98,11 +111,13 @@ jobs:
       - name: Validate assembled site
         run: |
           set -euo pipefail
+
           check_file() {
             local path="$1"
             if [ ! -s "$path" ]; then
               echo "::error file=$path::Required site file is missing or empty: $path" >&2
-              find _site -maxdepth 8 -type f -printf '%p (%s bytes)\\n' | sort | head -n 250 >&2 || true
+              echo "Assembled site files:" >&2
+              find _site -maxdepth 7 -type f -printf '%p (%s bytes)\\n' | sort | head -n 250 >&2 || true
               exit 1
             fi
           }
@@ -119,20 +134,32 @@ jobs:
           check_file _site/dists/resolute/Release
           check_file _site/openwrt/apk/packages.adb
           check_file _site/openwrt/apk/openwrt-app-apk-public-key.pem
-          find _site/openwrt/apk -maxdepth 1 -type f -name '*.apk' -print -quit | grep -q .
+          find _site/openwrt/apk -maxdepth 1 -type f -name '*.apk' -print -quit | grep -q . || {
+            echo "::error::OpenWrt APK feed contains no .apk package files." >&2
+            exit 1
+          }
           check_file _site/openwrt/ipk/Packages
           check_file _site/openwrt/ipk/Packages.gz
-          find _site/openwrt/ipk -maxdepth 1 -type f -name '*.ipk' -print -quit | grep -q .
+          find _site/openwrt/ipk -maxdepth 1 -type f -name '*.ipk' -print -quit | grep -q . || {
+            echo "::error::OpenWrt IPK feed contains no .ipk package files." >&2
+            exit 1
+          }
 
           if [ -d _site/openwrt/nginx/apk ]; then
             check_file _site/openwrt/nginx/apk/packages.adb
             check_file _site/openwrt/nginx/apk/mgl-nginx.rsa.pub
-            find _site/openwrt/nginx/apk -maxdepth 1 -type f -name '*.apk' -print -quit | grep -q .
+            find _site/openwrt/nginx/apk -maxdepth 1 -type f -name '*.apk' -print -quit | grep -q . || {
+              echo "::error::OpenWrt Nginx APK feed contains no .apk packages." >&2
+              exit 1
+            }
           fi
           if [ -d _site/openwrt/nginx/ipk ]; then
             check_file _site/openwrt/nginx/ipk/Packages
             check_file _site/openwrt/nginx/ipk/Packages.gz
-            find _site/openwrt/nginx/ipk -maxdepth 1 -type f -name '*.ipk' -print -quit | grep -q .
+            find _site/openwrt/nginx/ipk -maxdepth 1 -type f -name '*.ipk' -print -quit | grep -q . || {
+              echo "::error::OpenWrt Nginx IPK feed contains no .ipk packages." >&2
+              exit 1
+            }
           fi
 
           du -sh _site
