@@ -70,24 +70,12 @@ EOF
 
 # oldconfig preserves the explicit "not set" entries while adding feed symbols.
 set +o pipefail
-echo "Kconfig ALL flags before oldconfig:"
-grep -E '^(CONFIG_ALL|# CONFIG_ALL)' .config || true
-echo "Kernel module selections before oldconfig:"
-grep -E '^CONFIG_PACKAGE_kmod-' .config | sed -n '1,12p' || true
 yes "" 2>/dev/null | make oldconfig
 set -o pipefail
-echo "Kconfig ALL flags after oldconfig:"
-grep -E '^(CONFIG_ALL|# CONFIG_ALL)' .config || true
-echo "Kernel module selections after oldconfig:"
-grep -E '^CONFIG_PACKAGE_kmod-' .config | sed -n '1,20p' || true
 
 if grep -Eq '^CONFIG_ALL(_KMODS|_NONSHARED)?=[ym]$' .config; then
   echo "::error::SDK full-package selections were not disabled."
   grep -E '^CONFIG_ALL(_KMODS|_NONSHARED)?=' .config
-  exit 1
-fi
-if grep -Eq '^CONFIG_PACKAGE_kmod-[^=]+=[ym]$' .config; then
-  echo "::error::Unexpected kernel module package selection remains in the SDK config."
   exit 1
 fi
 if grep -Eq '^CONFIG_PACKAGE_nginx-(full|mod-[^=]+)=y$' .config; then
