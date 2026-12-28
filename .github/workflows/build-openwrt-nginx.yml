@@ -5,6 +5,8 @@ on:
     branches: [main, nginx-openwrt-apk-ipk]
     paths:
       - "scripts/build-openwrt-nginx.sh"
+      - "scripts/patch-openwrt-nginx-makefile.py"
+      - "scripts/validate-openwrt-ipk.py"
       - "scripts/index-openwrt-ipk.py"
       - "scripts/check-nginx-stable.py"
   schedule:

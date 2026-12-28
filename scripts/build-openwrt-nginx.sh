@@ -43,59 +43,15 @@ test -s "$nginx_makefile" || {
   echo "::error::The official OpenWrt Nginx package recipe was not installed."
   exit 1
 }
+python3 "$GITHUB_WORKSPACE/scripts/patch-openwrt-nginx-makefile.py" "$nginx_makefile"
 
-# Retain the official SSL server recipe, patches, init integration and utility
-# dependency, but omit optional third-party dynamic modules. Those modules
-# pull in unrelated stacks such as LuaJIT, libxslt and GeoIP databases.
-python3 - "$nginx_makefile" <<'PY'
-import pathlib
-import re
-import sys
-
-path = pathlib.Path(sys.argv[1])
-text = path.read_text(encoding="utf-8")
-text, module_block_count = re.subn(
-    r"(?ms)^# 3rd-party modules\n.*?^PKG_MOD_PATCHED :=[^\n]*\n",
-    "PKG_MOD_EXTRA :=\nPKG_MOD_ALL :=\nPKG_MOD_PATCHED :=\n",
-    text,
-    count=1,
-)
-if module_block_count != 1:
-    raise SystemExit("Could not isolate optional Nginx module declarations.")
-text, version_count = re.subn(
-    r"(?m)^PKG_VERSION:=.*$", "PKG_VERSION:=1.30.9", text, count=1
-)
-text, hash_count = re.subn(
-    r"(?m)^PKG_HASH:=.*$",
-    "PKG_HASH:=ac9d2bdee6da1f98e12eedf25775048dab2ca2253a4979f54f0402eaaf414039",
-    text,
-    count=1,
-)
-if version_count != 1 or hash_count != 1:
-    raise SystemExit("Could not safely pin Nginx source version and SHA-256.")
-
-lines = text.splitlines()
-matches = [
-    i for i, line in enumerate(lines)
-    if line.lstrip().startswith("$(eval") and "BuildPackage,nginx-ssl" in line
-]
-if len(matches) != 1:
-    print("BuildPackage declarations found:")
-    print("\n".join(line for line in lines if "BuildPackage" in line))
-    raise SystemExit(
-        f"Expected one official nginx-ssl package target, found {len(matches)}."
-    )
-text = "\n".join(lines[:matches[0] + 1]) + "\n"
-path.write_text(text, encoding="utf-8")
-PY
-
-# Install only the now-pruned Nginx recipe and its small utility package.
+# Install only the pruned SSL server recipe and its small utility package.
 ./scripts/feeds install nginx nginx-util
 
 # Create the SDK's target-specific baseline config.
 make defconfig
 
-# Disable SDK umbrella options that select every package and kernel module.
+# Disable SDK umbrella selections and unrelated kernel modules.
 sed -i -E '/^CONFIG_ALL(_KMODS|_NONSHARED)?=/d; /^CONFIG_PACKAGE_kmod-[^=]+=/d' .config
 cat >> .config <<'EOF'
 # CONFIG_ALL is not set
@@ -114,7 +70,16 @@ if grep -Eq '^CONFIG_ALL(_KMODS|_NONSHARED)?=y$' .config; then
   echo "::error::SDK full-package selections were not disabled."
   exit 1
 fi
-if grep -Eq '^CONFIG_PACKAGE_kmod-[^=]+=[ym]
+if grep -Eq '^CONFIG_PACKAGE_kmod-[^=]+=[ym]$' .config; then
+  echo "::error::Unexpected kernel module package selection remains in the SDK config."
+  grep -E '^CONFIG_PACKAGE_kmod-[^=]+=[ym]$' .config | head -n 30
+  exit 1
+fi
+if grep -Eq '^CONFIG_PACKAGE_nginx-(full|mod-[^=]+)=y$' .config; then
+  echo "::error::Unexpected optional nginx-full or nginx-mod package selected."
+  grep -E '^CONFIG_PACKAGE_nginx-(full|mod-[^=]+)=y$' .config
+  exit 1
+fi
 
 make package/feeds/packages/nginx/compile -j2 V=s
 make package/feeds/packages/nginx-util/compile -j2 V=s
@@ -169,47 +134,10 @@ if [[ "$FORMAT" == apk ]]; then
 else
   python3 "$GITHUB_WORKSPACE/scripts/index-openwrt-ipk.py" \
     --directory "$dest" --architecture aarch64_cortex-a53
+  python3 "$GITHUB_WORKSPACE/scripts/validate-openwrt-ipk.py" "$dest"
 fi
 
-if [[ "$FORMAT" == ipk ]]; then
-  python3 - "$dest" <<'PY'
-import io
-import pathlib
-import subprocess
-import sys
-import tarfile
-
-directory = pathlib.Path(sys.argv[1])
-expected = {"nginx-ssl", "nginx-ssl-util"}
-found = set()
-for package in directory.glob("*.ipk"):
-    control_tar = subprocess.run(
-        ["ar", "p", str(package), "control.tar.gz"],
-        check=True, capture_output=True,
-    ).stdout
-    with tarfile.open(fileobj=io.BytesIO(control_tar), mode="r:*") as archive:
-        member = next(
-            m for m in archive.getmembers()
-            if pathlib.PurePosixPath(m.name).name == "control"
-        )
-        stream = archive.extractfile(member)
-        if stream is None:
-            raise SystemExit(f"Missing control metadata in {package.name}")
-        fields = {}
-        for line in stream.read().decode().splitlines():
-            if ": " in line:
-                key, value = line.split(": ", 1)
-                fields[key] = value
-    found.add(fields.get("Package", ""))
-    if fields.get("Architecture") != "aarch64_cortex-a53":
-        raise SystemExit(
-            f"Unexpected IPK architecture in {package.name}: "
-            f"{fields.get('Architecture')}"
-        )
-if found != expected:
-    raise SystemExit(f"Unexpected IPK package set: {sorted(found)}")
-PY
-else
+if [[ "$FORMAT" == apk ]]; then
   test -s "$dest/packages.adb"
   test -s "$dest/mgl-nginx.rsa.pub"
 fi
