@@ -37,7 +37,6 @@ grep -vE '^src-git[[:space:]]+packages[[:space:]]' feeds.conf.default > feeds.co
 printf 'src-git packages https://github.com/openwrt/packages.git;%s\n' "$PACKAGES_BRANCH" >> feeds.conf
 ./scripts/feeds update packages
 git -C feeds/packages checkout --detach "$PACKAGES_COMMIT"
-./scripts/feeds install nginx nginx-util
 
 nginx_makefile="feeds/packages/net/nginx/Makefile"
 test -s "$nginx_makefile" || {
@@ -45,8 +44,9 @@ test -s "$nginx_makefile" || {
   exit 1
 }
 
-# Retain the official recipe, patches, init integration and dependencies.
-# Pin only the upstream stable source version and its SHA-256.
+# Retain the official SSL server recipe, patches, init integration and utility
+# dependency, but omit optional third-party dynamic modules. Those modules
+# pull in unrelated stacks such as LuaJIT, libxslt and GeoIP databases.
 python3 - "$nginx_makefile" <<'PY'
 import pathlib
 import re
@@ -54,6 +54,14 @@ import sys
 
 path = pathlib.Path(sys.argv[1])
 text = path.read_text(encoding="utf-8")
+text, module_block_count = re.subn(
+    r"(?ms)^# 3rd-party modules\n.*?^PKG_MOD_PATCHED :=.*\n",
+    "PKG_MOD_EXTRA :=\nPKG_MOD_ALL :=\nPKG_MOD_PATCHED :=\n",
+    text,
+    count=1,
+)
+if module_block_count != 1:
+    raise SystemExit("Could not isolate optional Nginx module declarations.")
 text, version_count = re.subn(
     r"(?m)^PKG_VERSION:=.*$", "PKG_VERSION:=1.30.9", text, count=1
 )
@@ -65,10 +73,18 @@ text, hash_count = re.subn(
 )
 if version_count != 1 or hash_count != 1:
     raise SystemExit("Could not safely pin Nginx source version and SHA-256.")
+
+build_package = "$(eval $(call BuildPackage,nginx-ssl))"
+if build_package not in text:
+    raise SystemExit("The official nginx-ssl package target was not found.")
+text = text[:text.index(build_package)] + build_package + "\n"
 path.write_text(text, encoding="utf-8")
 PY
 
-# SDK archives do not ship a ready-to-edit .config; create their target baseline.
+# Install only the now-pruned Nginx recipe and its small utility package.
+./scripts/feeds install nginx nginx-util
+
+# Create the SDK's target-specific baseline config.
 make defconfig
 
 # Disable SDK umbrella options that select every package and kernel module.
@@ -95,10 +111,8 @@ if grep -Eq '^CONFIG_PACKAGE_nginx-(full|mod-[^=]+)=y$' .config; then
   grep -E '^CONFIG_PACKAGE_nginx-(full|mod-[^=]+)=y$' .config
   exit 1
 fi
-
 grep -E '^(CONFIG_PACKAGE_nginx-ssl|CONFIG_PACKAGE_nginx-ssl-util|CONFIG_ALL)' .config || true
 
-# Build only the official SSL server and its utility package.
 make package/feeds/packages/nginx/compile -j2 V=s
 make package/feeds/packages/nginx-util/compile -j2 V=s
 
@@ -154,7 +168,6 @@ else
     --directory "$dest" --architecture aarch64_cortex-a53
 fi
 
-# Validate IPK control metadata and the exact package set.
 if [[ "$FORMAT" == ipk ]]; then
   python3 - "$dest" <<'PY'
 import io
@@ -192,8 +205,7 @@ for package in directory.glob("*.ipk"):
         )
 if found != expected:
     raise SystemExit(f"Unexpected IPK package set: {sorted(found)}")
-PY
-else
+else:
   test -s "$dest/packages.adb"
   test -s "$dest/mgl-nginx.rsa.pub"
 fi
