@@ -8,7 +8,6 @@ on:
       - "scripts/build-openwrt-nginx.sh"
       - "scripts/index-openwrt-ipk.py"
       - "scripts/check-nginx-stable.py"
-      - "README.md"
   schedule:
     - cron: "23 4 * * 1"
   workflow_dispatch:
@@ -61,7 +60,7 @@ jobs:
           NGINX_VERSION: "1.30.9"
         run: python3 scripts/check-nginx-stable.py
 
-      - name: Build and assemble signed OpenWrt feed
+      - name: Build and assemble OpenWrt package feed
         env:
           FORMAT: ${{ matrix.format }}
           OPENWRT_VERSION: ${{ matrix.openwrt_version }}
