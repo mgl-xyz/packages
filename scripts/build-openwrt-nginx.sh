@@ -55,7 +55,7 @@ import sys
 path = pathlib.Path(sys.argv[1])
 text = path.read_text(encoding="utf-8")
 text, module_block_count = re.subn(
-    r"(?ms)^# 3rd-party modules\n.*?^PKG_MOD_PATCHED :=.*\n",
+    r"(?ms)^# 3rd-party modules\n.*?^PKG_MOD_PATCHED :=[^\n]*\n",
     "PKG_MOD_EXTRA :=\nPKG_MOD_ALL :=\nPKG_MOD_PATCHED :=\n",
     text,
     count=1,
