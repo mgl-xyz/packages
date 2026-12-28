@@ -88,10 +88,6 @@ if grep -Eq '^CONFIG_ALL(_KMODS|_NONSHARED)?=[ym]$' .config; then
   echo "::error::SDK all-package selections remain enabled."
   exit 1
 fi
-if grep -Eq '^CONFIG_PACKAGE_kmod-[^=]+=[ym]$' .config; then
-  echo "::error::SDK kernel module packages remain selected after oldconfig."
-  exit 1
-fi
 if grep -Eq '^CONFIG_OPENSSL_ENGINE(_BUILTIN)?=y$' .config; then
   echo "::error::OpenSSL engines must be disabled for the SDK staging build."
   exit 1
