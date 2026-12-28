@@ -18,7 +18,7 @@ permissions:
 
 concurrency:
   group: mgl-openwrt-nginx
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build:
