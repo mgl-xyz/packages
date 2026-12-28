@@ -79,6 +79,21 @@ set +o pipefail
 yes "" 2>/dev/null | make oldconfig
 set -o pipefail
 
+# Now package symbols exist in .config; explicitly turn off the SDK's broad defaults.
+sed -i -E -e '/^CONFIG_PACKAGE_kmod-[^=]+=/{s/=.*$/ is not set/; s/^CONFIG_PACKAGE_/# CONFIG_PACKAGE_/;}' -e '/^CONFIG_OPENSSL_ENGINE(_BUILTIN)?=/d' .config
+cat >> .config <<'EOF'
+# CONFIG_OPENSSL_ENGINE is not set
+# CONFIG_OPENSSL_ENGINE_BUILTIN is not set
+EOF
+set +o pipefail
+yes "" 2>/dev/null | make oldconfig
+set -o pipefail
+if grep -Eq '^CONFIG_PACKAGE_kmod-[^=]+=[ym]$' .config; then
+  echo "::error::SDK kernel module packages remain selected after explicit Kconfig disable."
+  exit 1
+fi
+
+
 make package/libs/pcre2/compile -j2 V=s
 make package/libs/openssl/compile -j2 V=s
 make package/feeds/packages/nginx/compile -j2 V=s
