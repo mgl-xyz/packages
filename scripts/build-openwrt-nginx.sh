@@ -75,9 +75,11 @@ if version_count != 1 or hash_count != 1:
     raise SystemExit("Could not safely pin Nginx source version and SHA-256.")
 
 build_package = "$(eval $(call BuildPackage,nginx-ssl))"
-if build_package not in text:
-    raise SystemExit("The official nginx-ssl package target was not found.")
-text = text[:text.index(build_package)] + build_package + "\n"
+lines = text.splitlines()
+matches = [i for i, line in enumerate(lines) if line.strip() == build_package]
+if len(matches) != 1:
+    raise SystemExit(f"Expected one official nginx-ssl package target, found {len(matches)}.")
+text = "\n".join(lines[:matches[0] + 1]) + "\n"
 path.write_text(text, encoding="utf-8")
 PY
 
