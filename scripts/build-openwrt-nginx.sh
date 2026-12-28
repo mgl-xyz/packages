@@ -74,11 +74,17 @@ text, hash_count = re.subn(
 if version_count != 1 or hash_count != 1:
     raise SystemExit("Could not safely pin Nginx source version and SHA-256.")
 
-build_package = "$(eval $(call BuildPackage,nginx-ssl))"
 lines = text.splitlines()
-matches = [i for i, line in enumerate(lines) if line.strip() == build_package]
+matches = [
+    i for i, line in enumerate(lines)
+    if line.lstrip().startswith("$(eval") and "BuildPackage,nginx-ssl" in line
+]
 if len(matches) != 1:
-    raise SystemExit(f"Expected one official nginx-ssl package target, found {len(matches)}.")
+    print("BuildPackage declarations found:")
+    print("\n".join(line for line in lines if "BuildPackage" in line))
+    raise SystemExit(
+        f"Expected one official nginx-ssl package target, found {len(matches)}."
+    )
 text = "\n".join(lines[:matches[0] + 1]) + "\n"
 path.write_text(text, encoding="utf-8")
 PY
