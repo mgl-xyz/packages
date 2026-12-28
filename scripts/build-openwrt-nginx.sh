@@ -107,7 +107,7 @@ if [[ "$FORMAT" == apk ]]; then
 
   keydir="$work/keys"
   mkdir -m 0700 "$keydir"
-  openssl pkey -in "$key" -pubout -out "$keydir/mgl-nginx.rsa.pub"
+  openssl rsa -in "$key" -pubout -out "$keydir/mgl-nginx.rsa.pub"
   install -m 0644 "$keydir/mgl-nginx.rsa.pub" "$dest/mgl-nginx.rsa.pub"
 
   for package in "$dest"/*.apk; do

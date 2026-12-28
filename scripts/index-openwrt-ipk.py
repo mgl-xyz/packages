@@ -61,7 +61,7 @@ def main() -> None:
             control
             + f"\nFilename: {package.name}"
             + f"\nSize: {len(data)}"
-            + f"\nMD5Sum: {hashlib.md5(data).hexdigest()}"
+            + f"\nMD5Sum: {hashlib.md5(data, usedforsecurity=False).hexdigest()}"
             + f"\nSHA256sum: {hashlib.sha256(data).hexdigest()}\n"
         )
 

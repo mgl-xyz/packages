@@ -239,3 +239,5 @@ opkg install nginx-ssl
 The Nginx package depends on the official OpenWrt feeds for OpenSSL, PCRE2, zlib and the Nginx utility package. Keep the official feeds enabled. APK packages and the ADB index are signed with the mGL Nginx key; do not bypass signature verification. IPK packages use a separate opkg Packages index.
 
 The Ubuntu APT repository does not currently publish a separate Nginx build. Continue using the Nginx package supplied and security-maintained by Ubuntu.
+
+To enable the signed APK feed, configure the GitHub Actions secret `MGL_OPENWRT_APK_PRIVATE_KEY` with a long-lived RSA private key in PEM format. Generate one locally with `openssl genrsa -out mgl-nginx-private.pem 4096`, then upload it with `gh secret set MGL_OPENWRT_APK_PRIVATE_KEY --repo mgl-xyz/packages < mgl-nginx-private.pem`. Keep the private key out of Git and delete the local copy after confirming the secret was saved. The build workflow derives and publishes the matching public key.
