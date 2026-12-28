@@ -35,12 +35,16 @@ jobs:
             packages_commit: 7a3fb90b184f6be09c3a6c297fde1e9482961a85
             sdk_url: https://downloads.openwrt.org/releases/25.12.7/targets/mediatek/filogic/openwrt-sdk-25.12.7-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64.tar.zst
             sdk_sha256: de190954b4beff475f1b1a4dcd076ad55612a66ab3db4e01abada876ef8348bb
+            utility_package_url: https://downloads.openwrt.org/releases/25.12.7/packages/aarch64_cortex-a53/packages/nginx-ssl-util-1.7-r3.apk
+            utility_sha256sums_url: https://downloads.openwrt.org/releases/25.12.7/packages/aarch64_cortex-a53/sha256sums
           - format: ipk
             openwrt_version: "24.10.5"
             packages_branch: openwrt-25.12
             packages_commit: 7a3fb90b184f6be09c3a6c297fde1e9482961a85
             sdk_url: https://downloads.openwrt.org/releases/24.10.5/targets/mediatek/filogic/openwrt-sdk-24.10.5-mediatek-filogic_gcc-13.3.0_musl.Linux-x86_64.tar.zst
             sdk_sha256: 0fa98c542ee07f1423ebcdce19aed464bc7f8008ef2cbe83cb723ec694ed8c56
+            utility_package_url: https://downloads.openwrt.org/releases/packages-24.10/aarch64_cortex-a53/packages/nginx-ssl-util_1.7-r1_aarch64_cortex-a53.ipk
+            utility_sha256sums_url: https://downloads.openwrt.org/releases/packages-24.10/aarch64_cortex-a53/sha256sums
 
     steps:
       - name: Check out mGL package repository
@@ -82,6 +86,8 @@ jobs:
           PACKAGES_COMMIT: ${{ matrix.packages_commit }}
           SDK_URL: ${{ matrix.sdk_url }}
           SDK_SHA256: ${{ matrix.sdk_sha256 }}
+          UTILITY_PACKAGE_URL: ${{ matrix.utility_package_url }}
+          UTILITY_SHA256SUMS_URL: ${{ matrix.utility_sha256sums_url }}
           MGL_OPENWRT_APK_PRIVATE_KEY: ${{ secrets.MGL_OPENWRT_APK_PRIVATE_KEY }}
         run: bash scripts/build-openwrt-nginx.sh
 

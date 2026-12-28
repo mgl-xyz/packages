@@ -18,6 +18,16 @@ text, module_count = re.subn(
 if module_count != 1:
     raise SystemExit("Could not isolate optional Nginx module declarations.")
 
+utility_depends = (
+    "    +NGINX_PCRE:nginx-ssl-util \\\n"
+    "    +!NGINX_PCRE:nginx-ssl-util-nopcre \\\n"
+)
+if utility_depends not in text:
+    raise SystemExit("Could not isolate the optional build-time nginx-util dependencies.")
+text = text.replace(utility_depends, "", 1)
+if "EXTRA_DEPENDS:=nginx-ssl-util$(if $(CONFIG_NGINX_PCRE),,-nopcre) (>=1.5-r1)" not in text:
+    raise SystemExit("The official runtime dependency on nginx-ssl-util is missing.")
+
 text, version_count = re.subn(
     r"(?m)^PKG_VERSION:=.*$",
     "PKG_VERSION:=1.30.9",
@@ -47,4 +57,4 @@ if len(targets) != 1:
 
 text = "\n".join(lines[: targets[0] + 1]) + "\n"
 path.write_text(text, encoding="utf-8")
-print("Prepared the official Nginx SSL recipe with optional modules disabled.")
+print("Prepared official Nginx SSL recipe; nginx-util remains a runtime dependency only.")

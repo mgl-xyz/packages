@@ -236,7 +236,7 @@ opkg install nginx-ssl
 )
 ~~~
 
-The mGL feed publishes both nginx-ssl and its required nginx-ssl-util package. Official OpenWrt feeds provide their runtime libraries, including OpenSSL, PCRE2, zlib, libuci, libubus and libubox; keep those official feeds enabled. This build intentionally includes the SSL-enabled core server and standard built-in HTTP modules, but omits optional third-party dynamic modules such as Lua, GeoIP2, NJS and RTMP.
+The mGL feed publishes nginx-ssl built from upstream Nginx source and pairs it with the matching official OpenWrt nginx-ssl-util package. The utility package is not rebuilt by mGL; its archive is downloaded from the official release feed and checked against that feed's SHA-256 manifest. Official OpenWrt feeds provide runtime libraries, including OpenSSL, PCRE2, zlib, libuci, libubus and libubox; keep those feeds enabled. This build intentionally includes the SSL-enabled core server and standard built-in HTTP modules, but omits optional third-party dynamic modules such as Lua, GeoIP2, NJS and RTMP.
 
 The APK packages and ADB index are signed with the mGL Nginx key; do not use --allow-untrusted. The legacy IPK feed uses the standard opkg Packages/Packages.gz index with per-package checksums over HTTPS; it does not currently publish a usign signature. The two formats are not interchangeable.
 

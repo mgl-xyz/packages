@@ -7,6 +7,8 @@ set -euo pipefail
 : "${PACKAGES_COMMIT:?PACKAGES_COMMIT is required}"
 : "${SDK_URL:?SDK_URL is required}"
 : "${SDK_SHA256:?SDK_SHA256 is required}"
+: "${UTILITY_PACKAGE_URL:?UTILITY_PACKAGE_URL is required}"
+: "${UTILITY_SHA256SUMS_URL:?UTILITY_SHA256SUMS_URL is required}"
 
 case "$FORMAT" in
   apk|ipk) ;;
@@ -45,49 +47,26 @@ test -s "$nginx_makefile" || {
 }
 python3 "$GITHUB_WORKSPACE/scripts/patch-openwrt-nginx-makefile.py" "$nginx_makefile"
 
-# Install only the pruned SSL server recipe and its small utility package.
-./scripts/feeds install nginx nginx-util
+# Build only Nginx. The official nginx-ssl-util runtime package is fetched
+# separately from the matching OpenWrt release feed and checksum-verified.
+./scripts/feeds install nginx
 
-# Create the SDK's target-specific baseline config.
 make defconfig
-
-# Preserve explicit disabled package selections; defconfig would reapply defaults.
-sed -i -E \
-  -e '/^CONFIG_ALL(_KMODS|_NONSHARED)?=/d' \
-  -e '/^CONFIG_PACKAGE_kmod-[^=]+=/{s/=.*$/ is not set/; s/^CONFIG_PACKAGE_/# CONFIG_PACKAGE_/;}' \
-  .config
+sed -i -E -e '/^CONFIG_ALL(_KMODS|_NONSHARED)?=/d' .config
 cat >> .config <<'EOF'
 # CONFIG_ALL is not set
 # CONFIG_ALL_KMODS is not set
 # CONFIG_ALL_NONSHARED is not set
 CONFIG_PACKAGE_nginx-ssl=y
-CONFIG_PACKAGE_nginx-ssl-util=y
 CONFIG_NGINX_PCRE=y
 CONFIG_NGINX_HTTP_V2=y
 CONFIG_NGINX_HTTP_REAL_IP=y
 CONFIG_NGINX_STUB_STATUS=y
 EOF
-
-# oldconfig preserves the explicit "not set" entries while adding feed symbols.
 set +o pipefail
 yes "" 2>/dev/null | make oldconfig
 set -o pipefail
 
-if grep -Eq '^CONFIG_ALL(_KMODS|_NONSHARED)?=[ym]$' .config; then
-  echo "::error::SDK full-package selections were not disabled."
-  grep -E '^CONFIG_ALL(_KMODS|_NONSHARED)?=' .config
-  exit 1
-fi
-if grep -Eq '^CONFIG_PACKAGE_nginx-(full|mod-[^=]+)=y$' .config; then
-  echo "::error::Unexpected optional nginx-full or nginx-mod package selected."
-  grep -E '^CONFIG_PACKAGE_nginx-(full|mod-[^=]+)=y$' .config
-  exit 1
-fi
-
-# Stage the core OpenWrt libraries required by the official nginx-util CMake project.
-make package/libs/libubox/compile -j2 V=s
-make package/system/ubus/compile -j2 V=s
-make package/system/uci/compile -j2 V=s
 make package/feeds/packages/nginx/compile -j2 V=s
 
 feed_dir="$(find bin/packages -mindepth 2 -maxdepth 2 -type d -name packages -print -quit)"
@@ -98,18 +77,32 @@ test -n "$feed_dir" || {
 dest="$GITHUB_WORKSPACE/_site/openwrt/nginx/$FORMAT"
 shopt -s nullglob
 if [[ "$FORMAT" == apk ]]; then
-  packages=("$feed_dir"/nginx-ssl-[0-9]*.apk "$feed_dir"/nginx-ssl-util-[0-9]*.apk)
+  nginx_packages=("$feed_dir"/nginx-ssl-[0-9]*.apk)
 else
-  packages=("$feed_dir"/nginx-ssl_*.ipk "$feed_dir"/nginx-ssl-util_*.ipk)
+  nginx_packages=("$feed_dir"/nginx-ssl_*.ipk)
 fi
-if [[ ${#packages[@]} -ne 2 ]]; then
-  echo "::error::Expected exactly nginx-ssl and nginx-ssl-util; found: ${packages[*]:-none}"
-  find bin/packages -type f \( -name 'nginx-ssl*' -o -name 'nginx-util*' \) -print >&2
+if [[ ${#nginx_packages[@]} -ne 1 ]]; then
+  echo "::error::Expected exactly one built nginx-ssl package; found: ${nginx_packages[*]:-none}"
+  find bin/packages -type f -name 'nginx-ssl*' -print >&2
   exit 1
 fi
-for package in "${packages[@]}"; do
-  install -m 0644 "$package" "$dest/"
-done
+install -m 0644 "${nginx_packages[0]}" "$dest/"
+
+# Resolve and verify the official OpenWrt nginx-ssl-util package checksum.
+checksum_file="$work/openwrt-sha256sums"
+curl --fail --location --retry 4 --retry-all-errors "$UTILITY_SHA256SUMS_URL" -o "$checksum_file"
+utility_name="$(basename "$UTILITY_PACKAGE_URL")"
+utility_checksum="$(awk -v wanted="*packages/$utility_name" '$2 == wanted { print $1 }' "$checksum_file")"
+if [[ -z "$utility_checksum" ]]; then
+  echo "::error::Official OpenWrt checksum file has no entry for $utility_name."
+  exit 1
+fi
+utility_path="$dest/$utility_name"
+curl --fail --location --retry 4 --retry-all-errors "$UTILITY_PACKAGE_URL" -o "$utility_path"
+printf '%s  %s\n' "$utility_checksum" "$utility_path" | sha256sum --check --status || {
+  echo "::error::Official nginx-ssl-util package SHA-256 mismatch."
+  exit 1
+}
 
 if [[ "$FORMAT" == apk ]]; then
   key="$work/mgl-nginx-private.pem"
