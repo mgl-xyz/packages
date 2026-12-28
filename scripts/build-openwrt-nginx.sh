@@ -52,7 +52,7 @@ python3 "$GITHUB_WORKSPACE/scripts/patch-openwrt-nginx-makefile.py" "$nginx_make
 make defconfig
 
 # Disable SDK umbrella selections and unrelated kernel modules.
-sed -i -E -e '/^CONFIG_ALL(_KMODS|_NONSHARED)?=/d' -e 's/^CONFIG_PACKAGE_(kmod-[^=]+)=.*/# CONFIG_PACKAGE_\\1 is not set/' .config
+sed -i -E -e '/^CONFIG_ALL(_KMODS|_NONSHARED)?=/d' -e 's/^CONFIG_PACKAGE_(kmod-[^=]+)=.*/# CONFIG_PACKAGE_\1 is not set/' .config
 cat >> .config <<'EOF'
 # CONFIG_ALL is not set
 # CONFIG_ALL_KMODS is not set
