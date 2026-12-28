@@ -47,6 +47,12 @@ test -s "$nginx_makefile" || {
 }
 python3 "$GITHUB_WORKSPACE/scripts/patch-openwrt-nginx-makefile.py" "$nginx_makefile"
 
+# Restore the official core PCRE2 package recipe omitted from the SDK source tree.
+core_tag="v$OPENWRT_VERSION"
+mkdir -p package/libs/pcre2
+curl --fail --location --retry 4 --retry-all-errors "https://raw.githubusercontent.com/openwrt/openwrt/$core_tag/package/libs/pcre2/Makefile" -o package/libs/pcre2/Makefile
+curl --fail --location --retry 4 --retry-all-errors "https://raw.githubusercontent.com/openwrt/openwrt/$core_tag/package/libs/pcre2/Config.in" -o package/libs/pcre2/Config.in
+
 # Build only Nginx. The official nginx-ssl-util runtime package is fetched
 # separately from the matching OpenWrt release feed and checksum-verified.
 ./scripts/feeds install nginx
@@ -58,6 +64,7 @@ cat >> .config <<'EOF'
 # CONFIG_ALL_KMODS is not set
 # CONFIG_ALL_NONSHARED is not set
 CONFIG_PACKAGE_nginx-ssl=y
+CONFIG_PACKAGE_libpcre2=y
 CONFIG_NGINX_PCRE=y
 CONFIG_NGINX_HTTP_V2=y
 CONFIG_NGINX_HTTP_REAL_IP=y
@@ -67,6 +74,7 @@ set +o pipefail
 yes "" 2>/dev/null | make oldconfig
 set -o pipefail
 
+make package/libs/pcre2/compile -j2 V=s
 make package/feeds/packages/nginx/compile -j2 V=s
 
 feed_dir="$(find bin/packages -mindepth 2 -maxdepth 2 -type d -name packages -print -quit)"
