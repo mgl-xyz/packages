@@ -15,6 +15,8 @@ This is **not** a full Ubuntu, Debian, or OpenWrt mirror and does not replace of
 - Ubuntu 24.04 LTS (Noble), amd64 and arm64
 - Ubuntu 26.04 LTS (Resolute), amd64 and arm64
 - OpenWrt 25.12+, APK v3, architecture-independent (`noarch`) LuCI theme package
+- OpenWrt 25.12+, APK v3, `aarch64_cortex-a53` Nginx packages
+- OpenWrt 24.10.x, legacy IPK/opkg, `aarch64_cortex-a53` Nginx packages
 
 The installation instructions detect the Ubuntu codename and architecture automatically. Both amd64 and arm64 are supported for each listed suite.
 
@@ -25,6 +27,7 @@ The installation instructions detect the Ubuntu codename and architecture automa
 | Cockpit | https://github.com/cockpit-project/cockpit | Independent source checks, build, install/upgrade tests and release history |
 | TunnelCraft (`tunnelcraft`) | https://github.com/mgl-xyz/tunnelcraft | Native amd64/arm64 Debian packages for Noble and Resolute; standalone installer remains available |
 | OpenWrt App LuCI theme (`luci-theme-openwrt-app`) | https://github.com/mgl-cloud/openwrt-app | Import and republish the upstream signed OpenWrt 25.12+ APK feed; no rebuild in mGL Packages |
+| Nginx (`nginx-ssl`) | https://nginx.org/ | Build Nginx 1.30.9 from upstream source using the official OpenWrt package recipe; publish APK and legacy IPK feeds for `aarch64_cortex-a53` |
 
 Additional projects such as NUT can be added without changing the APT client configuration. Each project gets its own build workflow and release namespace; the shared publisher aggregates all .deb artifacts into the Ubuntu suite indexes.
 
@@ -199,3 +202,40 @@ opkg install luci-theme-openwrt-app
 ~~~
 
 The IPK feed contains the upstream `.ipk` package and generated `Packages` / `Packages.gz` indexes. Use APK only on OpenWrt 25.12+ systems configured for apk-tools v3, and use IPK only on older opkg-based systems. The two formats are not interchangeable.
+
+
+### Nginx on OpenWrt
+
+The mGL Nginx feed is independent of the LuCI theme feed. It uses the official OpenWrt Nginx package recipe and its utility package, with the upstream Nginx stable source version and SHA-256 pinned by mGL. The same pinned OpenWrt package recipe is used to build both formats; only the SDK determines whether the result is APK or IPK. Builds are not repeated for every OpenWrt point release.
+
+The current feed targets the OpenWrt package architecture `aarch64_cortex-a53`:
+
+- APK feed: https://mirrors.mgl.xyz/openwrt/nginx/apk/
+- IPK feed: https://mirrors.mgl.xyz/openwrt/nginx/ipk/
+
+For OpenWrt 25.12+:
+
+~~~sh
+( set -eu
+BASE_URL="https://mirrors.mgl.xyz/openwrt/nginx/apk"
+mkdir -p /etc/apk/keys /etc/apk/repositories.d
+wget -O /etc/apk/keys/mgl-nginx.rsa.pub "$BASE_URL/mgl-nginx.rsa.pub"
+echo "$BASE_URL/packages.adb" > /etc/apk/repositories.d/mgl-nginx.list
+apk update
+apk add nginx-ssl
+)
+~~~
+
+For OpenWrt 24.10.x (opkg):
+
+~~~sh
+( set -eu
+echo "src/gz mgl-nginx https://mirrors.mgl.xyz/openwrt/nginx/ipk" >> /etc/opkg/customfeeds.conf
+opkg update
+opkg install nginx-ssl
+)
+~~~
+
+The Nginx package depends on the official OpenWrt feeds for OpenSSL, PCRE2, zlib and the Nginx utility package. Keep the official feeds enabled. APK packages and the ADB index are signed with the mGL Nginx key; do not bypass signature verification. IPK packages use a separate opkg Packages index.
+
+The Ubuntu APT repository does not currently publish a separate Nginx build. Continue using the Nginx package supplied and security-maintained by Ubuntu.

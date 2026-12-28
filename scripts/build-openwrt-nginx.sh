@@ -4,6 +4,7 @@ set -euo pipefail
 : "${FORMAT:?FORMAT must be apk or ipk}"
 : "${OPENWRT_VERSION:?OPENWRT_VERSION is required}"
 : "${PACKAGES_BRANCH:?PACKAGES_BRANCH is required}"
+: "${PACKAGES_COMMIT:?PACKAGES_COMMIT is required}"
 : "${SDK_URL:?SDK_URL is required}"
 : "${SDK_SHA256:?SDK_SHA256 is required}"
 
@@ -36,6 +37,7 @@ cd "$sdk"
 grep -vE '^src-git[[:space:]]+packages[[:space:]]' feeds.conf.default > feeds.conf
 printf 'src-git packages https://github.com/openwrt/packages.git;%s\n' "$PACKAGES_BRANCH" >> feeds.conf
 ./scripts/feeds update packages
+git -C feeds/packages checkout --detach "$PACKAGES_COMMIT"
 ./scripts/feeds install nginx nginx-util
 
 nginx_makefile="feeds/packages/net/nginx/Makefile"
@@ -82,7 +84,11 @@ feed_dir="$(find bin/packages -mindepth 2 -maxdepth 2 -type d -name packages -pr
 test -n "$feed_dir" || { echo "::error::SDK package output directory not found."; exit 1; }
 dest="$GITHUB_WORKSPACE/_site/openwrt/nginx/$FORMAT"
 shopt -s nullglob
-packages=("$feed_dir"/nginx-ssl_*."$FORMAT" "$feed_dir"/nginx-ssl-util_*."$FORMAT")
+if [[ "$FORMAT" == apk ]]; then
+  packages=("$feed_dir"/nginx-ssl-[0-9]*.apk "$feed_dir"/nginx-ssl-util-[0-9]*.apk)
+else
+  packages=("$feed_dir"/nginx-ssl_*.ipk "$feed_dir"/nginx-ssl-util_*.ipk)
+fi
 if [[ ${#packages[@]} -lt 2 ]]; then
   echo "::error::Expected nginx-ssl and nginx-ssl-util packages; found: ${packages[*]:-none}"
   find bin/packages -type f \( -name 'nginx-ssl*' -o -name 'nginx-util*' \) -print >&2

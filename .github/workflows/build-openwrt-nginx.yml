@@ -31,11 +31,13 @@ jobs:
           - format: apk
             openwrt_version: "25.12.7"
             packages_branch: openwrt-25.12
+            packages_commit: 7a3fb90b184f6be09c3a6c297fde1e9482961a85
             sdk_url: https://downloads.openwrt.org/releases/25.12.7/targets/mediatek/filogic/openwrt-sdk-25.12.7-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64.tar.zst
             sdk_sha256: de190954b4beff475f1b1a4dcd076ad55612a66ab3db4e01abada876ef8348bb
           - format: ipk
             openwrt_version: "24.10.5"
-            packages_branch: openwrt-24.10
+            packages_branch: openwrt-25.12
+            packages_commit: 7a3fb90b184f6be09c3a6c297fde1e9482961a85
             sdk_url: https://downloads.openwrt.org/releases/24.10.5/targets/mediatek/filogic/openwrt-sdk-24.10.5-mediatek-filogic_gcc-13.3.0_musl.Linux-x86_64.tar.zst
             sdk_sha256: 0fa98c542ee07f1423ebcdce19aed464bc7f8008ef2cbe83cb723ec694ed8c56
 
@@ -58,6 +60,7 @@ jobs:
           FORMAT: ${{ matrix.format }}
           OPENWRT_VERSION: ${{ matrix.openwrt_version }}
           PACKAGES_BRANCH: ${{ matrix.packages_branch }}
+          PACKAGES_COMMIT: ${{ matrix.packages_commit }}
           SDK_URL: ${{ matrix.sdk_url }}
           SDK_SHA256: ${{ matrix.sdk_sha256 }}
           MGL_OPENWRT_APK_PRIVATE_KEY: ${{ secrets.MGL_OPENWRT_APK_PRIVATE_KEY }}
