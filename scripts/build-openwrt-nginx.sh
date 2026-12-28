@@ -52,7 +52,7 @@ python3 "$GITHUB_WORKSPACE/scripts/patch-openwrt-nginx-makefile.py" "$nginx_make
 make defconfig
 
 # Disable SDK umbrella selections and unrelated kernel modules.
-sed -i -E -e '/^CONFIG_ALL(_KMODS|_NONSHARED)?=/d' -e 's/^CONFIG_PACKAGE_(kmod-[^=]+)=.*/# CONFIG_PACKAGE_\1 is not set/' .config
+sed -i -E -e '/^CONFIG_ALL(_KMODS|_NONSHARED)?=/d' -e '/^CONFIG_PACKAGE_kmod-[^=]+=/{s/=.*$/ is not set/; s/^CONFIG_PACKAGE_/# CONFIG_PACKAGE_/;}' .config
 cat >> .config <<'EOF'
 # CONFIG_ALL is not set
 # CONFIG_ALL_KMODS is not set
@@ -72,7 +72,6 @@ if grep -Eq '^CONFIG_ALL(_KMODS|_NONSHARED)?=y$' .config; then
 fi
 if grep -Eq '^CONFIG_PACKAGE_kmod-[^=]+=[ym]$' .config; then
   echo "::error::Unexpected kernel module package selection remains in the SDK config."
-  grep -E '^CONFIG_PACKAGE_kmod-[^=]+=[ym]
   exit 1
 fi
 if grep -Eq '^CONFIG_PACKAGE_nginx-(full|mod-[^=]+)=y$' .config; then
