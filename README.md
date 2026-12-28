@@ -236,7 +236,9 @@ opkg install nginx-ssl
 )
 ~~~
 
-The Nginx package depends on the official OpenWrt feeds for OpenSSL, PCRE2, zlib and the Nginx utility package. Keep the official feeds enabled. APK packages and the ADB index are signed with the mGL Nginx key; do not bypass signature verification. IPK packages use a separate opkg Packages index.
+The mGL feed publishes both nginx-ssl and its required nginx-ssl-util package. Official OpenWrt feeds provide their runtime libraries, including OpenSSL, PCRE2, zlib, libuci, libubus and libubox; keep those official feeds enabled. This build intentionally includes the SSL-enabled core server and standard built-in HTTP modules, but omits optional third-party dynamic modules such as Lua, GeoIP2, NJS and RTMP.
+
+The APK packages and ADB index are signed with the mGL Nginx key; do not use --allow-untrusted. The legacy IPK feed uses the standard opkg Packages/Packages.gz index with per-package checksums over HTTPS; it does not currently publish a usign signature. The two formats are not interchangeable.
 
 The Ubuntu APT repository does not currently publish a separate Nginx build. Continue using the Nginx package supplied and security-maintained by Ubuntu.
 
