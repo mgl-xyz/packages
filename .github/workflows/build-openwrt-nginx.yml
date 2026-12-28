@@ -1,0 +1,72 @@
+name: Build OpenWrt Nginx APK and IPK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-openwrt-nginx.yml"
+      - "scripts/build-openwrt-nginx.sh"
+      - "scripts/index-openwrt-ipk.py"
+      - "README.md"
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mgl-openwrt-nginx
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build Nginx ${{ matrix.format }} for ${{ matrix.openwrt_version }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - format: apk
+            openwrt_version: "25.12.7"
+            packages_branch: openwrt-25.12
+            sdk_url: https://downloads.openwrt.org/releases/25.12.7/targets/mediatek/filogic/openwrt-sdk-25.12.7-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64.tar.zst
+            sdk_sha256: de190954b4beff475f1b1a4dcd076ad55612a66ab3db4e01abada876ef8348bb
+          - format: ipk
+            openwrt_version: "24.10.5"
+            packages_branch: openwrt-24.10
+            sdk_url: https://downloads.openwrt.org/releases/24.10.5/targets/mediatek/filogic/openwrt-sdk-24.10.5-mediatek-filogic_gcc-13.3.0_musl.Linux-x86_64.tar.zst
+            sdk_sha256: 0fa98c542ee07f1423ebcdce19aed464bc7f8008ef2cbe83cb723ec694ed8c56
+
+    steps:
+      - name: Check out mGL package repository
+        uses: actions/checkout@v7
+
+      - name: Install host build dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential clang flex bison g++ gawk gcc-multilib gettext \
+            git libncurses-dev libssl-dev python3 python3-distutils \
+            rsync unzip zlib1g-dev file wget curl zstd xz-utils \
+            libelf-dev ecj fastjar java-propose-classpath
+
+      - name: Build and assemble signed OpenWrt feed
+        env:
+          FORMAT: ${{ matrix.format }}
+          OPENWRT_VERSION: ${{ matrix.openwrt_version }}
+          PACKAGES_BRANCH: ${{ matrix.packages_branch }}
+          SDK_URL: ${{ matrix.sdk_url }}
+          SDK_SHA256: ${{ matrix.sdk_sha256 }}
+          MGL_OPENWRT_APK_PRIVATE_KEY: ${{ secrets.MGL_OPENWRT_APK_PRIVATE_KEY }}
+        run: bash scripts/build-openwrt-nginx.sh
+
+      - name: Upload OpenWrt Nginx feed
+        uses: actions/upload-artifact@v4
+        with:
+          name: nginx-${{ matrix.format }}-site
+          path: _site/openwrt/nginx/
+          if-no-files-found: error
+          retention-days: 14
