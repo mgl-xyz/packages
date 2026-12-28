@@ -84,8 +84,11 @@ if grep -Eq '^CONFIG_PACKAGE_nginx-(full|mod-[^=]+)=y$' .config; then
   exit 1
 fi
 
+# Stage the core OpenWrt libraries required by the official nginx-util CMake project.
+make package/libs/libubox/compile -j2 V=s
+make package/system/ubus/compile -j2 V=s
+make package/system/uci/compile -j2 V=s
 make package/feeds/packages/nginx/compile -j2 V=s
-make package/feeds/packages/nginx-util/compile -j2 V=s
 
 feed_dir="$(find bin/packages -mindepth 2 -maxdepth 2 -type d -name packages -print -quit)"
 test -n "$feed_dir" || {
