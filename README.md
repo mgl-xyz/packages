@@ -208,7 +208,7 @@ The IPK feed contains the upstream `.ipk` package and generated `Packages` / `Pa
 
 The mGL Nginx feed is independent of the LuCI theme feed. It uses the official OpenWrt Nginx package recipe and its utility package, with the upstream Nginx stable source version and SHA-256 pinned by mGL. The same pinned OpenWrt package recipe is used to build both formats; only the SDK determines whether the result is APK or IPK. Builds are not repeated for every OpenWrt point release.
 
-The current feed targets the OpenWrt package architecture `aarch64_cortex-a53`:
+The current feed packages Nginx 1.30.9, the latest upstream stable release at the time of this pin, and targets the OpenWrt package architecture `aarch64_cortex-a53`:
 
 - APK feed: https://mirrors.mgl.xyz/openwrt/nginx/apk/
 - IPK feed: https://mirrors.mgl.xyz/openwrt/nginx/ipk/
