@@ -76,6 +76,8 @@ cat >> .config <<'EOF'
 CONFIG_PACKAGE_nginx-ssl=y
 CONFIG_PACKAGE_libpcre2=y
 CONFIG_PACKAGE_libopenssl=y
+CONFIG_PACKAGE_zlib=y
+CONFIG_NGINX_HTTP_GZIP=y
 CONFIG_NGINX_PCRE=y
 CONFIG_NGINX_HTTP_V2=y
 CONFIG_NGINX_HTTP_REAL_IP=y
@@ -93,6 +95,7 @@ if grep -Eq '^CONFIG_OPENSSL_ENGINE(_BUILTIN)?=y$' .config; then
   exit 1
 fi
 
+make package/libs/zlib/compile -j2 V=s
 make package/libs/pcre2/compile -j2 V=s
 make package/libs/openssl/compile -j2 V=s
 make package/feeds/packages/nginx/compile -j2 V=s
