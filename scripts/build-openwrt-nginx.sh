@@ -38,6 +38,10 @@ cd "$sdk"
 grep -vE '^src-git[[:space:]]+packages[[:space:]]' feeds.conf.default > feeds.conf
 printf 'src-git packages https://github.com/openwrt/packages.git;%s\n' "$PACKAGES_BRANCH" >> feeds.conf
 ./scripts/feeds update packages
+# feeds update may leave a shallow clone at the branch tip. Fetch the exact
+# pinned commit explicitly before checking it out; otherwise Git cannot read
+# its tree even when the commit exists on the remote.
+git -C feeds/packages fetch --no-tags --depth=1 origin "$PACKAGES_COMMIT"
 git -C feeds/packages checkout --detach "$PACKAGES_COMMIT"
 
 nginx_makefile="feeds/packages/net/nginx/Makefile"
